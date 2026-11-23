@@ -5,7 +5,7 @@ receipts. A plain JSON-RPC client would report one transfer fewer; Colibri rejec
 
     export CHAINSTACK_ENDPOINT=YOUR_CHAINSTACK_ENDPOINT
     export CHAINSTACK_BEACON_ENDPOINT=YOUR_CHAINSTACK_BEACON_ENDPOINT  # optional, defaults to CHAINSTACK_ENDPOINT
-    uv run python catch_a_lie.py
+    uv run python src/catch_a_lie.py
 """
 
 import asyncio

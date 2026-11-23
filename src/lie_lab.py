@@ -7,8 +7,8 @@ the script asks the same question three ways:
   2. as a plain JSON-RPC client, through the lying proxy,
   3. through Colibri in local mode, through the same lying proxy.
 
-    uv run --env-file .env python lie_lab.py                 # every lie
-    uv run --env-file .env python lie_lab.py forged-proof    # one lie
+    uv run --env-file .env python src/lie_lab.py                # every lie
+    uv run --env-file .env python src/lie_lab.py forged-proof   # one lie
 """
 
 import asyncio
@@ -292,8 +292,12 @@ async def main() -> None:
                 verified = describe(await asyncio.wait_for(client.rpc(method, params), timeout=120))
                 verdict = "true value" if verified == truth else "FOOLED"
             except Exception as error:
-                verified = "rejected: " + redact(str(error)).splitlines()[0]
-                verdict = "caught"
+                message = redact(str(error)).splitlines()[0]
+                if "All servers failed" in message:
+                    # The node itself didn't answer (an outage or a timeout), so there's no proof to judge.
+                    verified, verdict = f"no answer from the node: {message}", "node error"
+                else:
+                    verified, verdict = f"rejected: {message}", "caught"
             proxy.lie = None
 
             print(f"\n== {lie.name}: {method}")

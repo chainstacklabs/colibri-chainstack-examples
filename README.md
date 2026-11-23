@@ -6,11 +6,24 @@ You'll run three short scripts:
 
 | Script | What it shows |
 |---|---|
-| [`verify.py`](verify.py) | Verify a balance and a log search against your own node |
-| [`catch_a_lie.py`](catch_a_lie.py) | Put a lying proxy between Colibri and your node, and watch Colibri reject the lie |
-| [`lie_lab.py`](lie_lab.py) | Seven different lies, side by side: what a plain client believes and what Colibri does |
+| [`src/verify.py`](src/verify.py) | Verify a balance and a log search against your own node |
+| [`src/catch_a_lie.py`](src/catch_a_lie.py) | Put a lying proxy between Colibri and your node, and watch Colibri reject the lie |
+| [`src/lie_lab.py`](src/lie_lab.py) | Seven different lies, side by side: what a plain client believes and what Colibri does |
 
 Tested on 2026-11-23 with `colibri-stateless` 3.1.1 against an Ethereum Mainnet Global Node on Chainstack.
+
+```text
+colibri-chainstack-tutorial/
+├── src/
+│   ├── verify.py        lesson 1
+│   ├── catch_a_lie.py   lesson 2
+│   └── lie_lab.py       lesson 3
+├── .env.example         your endpoints go in .env, a copy of this file
+├── pyproject.toml       dependencies, pinned
+└── README.md            this guide
+```
+
+Run every command from the repo root.
 
 ## What you'll learn
 
@@ -78,7 +91,7 @@ Open `.env` and paste your node's endpoints. On Chainstack, open your node's **A
 ## Lesson 1: verify a balance and a log search
 
 ```bash
-uv run --env-file .env python verify.py
+uv run --env-file .env python src/verify.py
 ```
 
 ```text
@@ -86,7 +99,7 @@ Verified balance: 5.7996 ETH
 Verified WETH transfers in block 26476760: 50
 ```
 
-Your numbers will differ. Read [`verify.py`](verify.py): it's under 60 lines. The settings that matter are in the `Colibri(...)` call:
+Your numbers will differ. Read [`src/verify.py`](src/verify.py): it's under 60 lines. The settings that matter are in the `Colibri(...)` call:
 
 | Setting | What it does |
 |---|---|
@@ -101,23 +114,23 @@ From your app's side, `client.rpc("eth_getBalance", ...)` looks like any RPC cal
 ## Lesson 2: catch a lie
 
 ```bash
-uv run --env-file .env python catch_a_lie.py
+uv run --env-file .env python src/catch_a_lie.py
 ```
 
 ```text
 Rejected: invalid full-receipts proof, receiptsRoot mismatch!
 ```
 
-[`catch_a_lie.py`](catch_a_lie.py) starts a small web server on your machine that pretends to be your node. It forwards every request to your real node, but it removes one WETH transfer from the block's receipts before it hands them to Colibri. A plain client would report one transfer fewer and never know. Colibri rebuilds the receipts root from the edited receipts, gets a different hash than the one in the signed block header, and refuses to answer.
+[`src/catch_a_lie.py`](src/catch_a_lie.py) starts a small web server on your machine that pretends to be your node. It forwards every request to your real node, but it removes one WETH transfer from the block's receipts before it hands them to Colibri. A plain client would report one transfer fewer and never know. Colibri rebuilds the receipts root from the edited receipts, gets a different hash than the one in the signed block header, and refuses to answer.
 
 ## Lesson 3: the lie lab
 
 ```bash
-uv run --env-file .env python lie_lab.py                 # every lie, about 30 seconds
-uv run --env-file .env python lie_lab.py forged-proof    # one lie
+uv run --env-file .env python src/lie_lab.py                # every lie, about 30 seconds
+uv run --env-file .env python src/lie_lab.py forged-proof   # one lie
 ```
 
-[`lie_lab.py`](lie_lab.py) runs the same lying proxy with seven different lies. For each lie, it asks the same question three ways: straight from your node (the truth), as a plain client through the proxy, and through Colibri through the proxy. One lie from a run:
+[`src/lie_lab.py`](src/lie_lab.py) runs the same lying proxy with seven different lies. For each lie, it asks the same question three ways: straight from your node (the truth), as a plain client through the proxy, and through Colibri through the proxy. One lie from a run:
 
 ```text
 == forged-proof: eth_getBalance
@@ -147,9 +160,9 @@ The line `Colibri asked for` shows the real cost of verification: one verified b
 
 ## Try it yourself
 
-1. Run `lie_lab.py hidden-log hidden-log-completeness`. It's the same lie twice, with different results. Before you read the lesson lines, explain why to yourself.
-2. In `verify.py`, replace `WALLET` with your own address, or `WETH` with a token you hold.
-3. Write your own lie: make the proxy add 1 to the `nonce` field of `eth_getProof`, and ask for `eth_getTransactionCount`. You need three small changes in `lie_lab.py`: a function like `add_1000_eth` that edits the nonce, a new `Lie(...)` entry in `LIES`, and a `"nonce"` question in `questions` inside `main()`. Guess first: does Colibri reject the answer or return the true nonce?
+1. Run `uv run --env-file .env python src/lie_lab.py hidden-log hidden-log-completeness`. It's the same lie twice, with different results. Before you read the lesson lines, explain why to yourself.
+2. In `src/verify.py`, replace `WALLET` with your own address, or `WETH` with a token you hold.
+3. Write your own lie: make the proxy add 1 to the `nonce` field of `eth_getProof`, and ask for `eth_getTransactionCount`. You need three small changes in `src/lie_lab.py`: a function like `add_1000_eth` that edits the nonce, a new `Lie(...)` entry in `LIES`, and a `"nonce"` question in `questions` inside `main()`. Guess first: does Colibri reject the answer or return the true nonce?
 
    <details><summary>Answer</summary>
 
@@ -172,7 +185,7 @@ The Colibri Python client prints the full endpoint URL when a request fails or t
 colibri.client.print = redacting_print
 ```
 
-Copy that block from the top of [`verify.py`](verify.py) into your own code, before you create the `Colibri` client. A failed request then prints `https://ethereum-mainnet.core.chainstack.com/***/...` instead of your token. If a token reaches a log anyway, [rotate your node credentials](https://docs.chainstack.com/docs/manage-your-node#rotate-node-credentials).
+Copy that block from the top of [`src/verify.py`](src/verify.py) into your own code, before you create the `Colibri` client. A failed request then prints `https://ethereum-mainnet.core.chainstack.com/***/...` instead of your token. If a token reaches a log anyway, [rotate your node credentials](https://docs.chainstack.com/docs/manage-your-node#rotate-node-credentials).
 
 ## Words used here
 

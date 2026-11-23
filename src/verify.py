@@ -2,7 +2,7 @@
 
     export CHAINSTACK_ENDPOINT=YOUR_CHAINSTACK_ENDPOINT
     export CHAINSTACK_BEACON_ENDPOINT=YOUR_CHAINSTACK_BEACON_ENDPOINT  # optional, defaults to CHAINSTACK_ENDPOINT
-    uv run python verify.py
+    uv run python src/verify.py
 """
 
 import asyncio
