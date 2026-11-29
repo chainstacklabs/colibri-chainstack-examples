@@ -5,11 +5,11 @@
 </p>
 
 <p align="center">
-  • <a target="_blank" href="https://chainstack.com/?utm_source=github&utm_medium=referral&utm_campaign=colibri-chainstack-tutorial">Homepage</a> •
-  <a target="_blank" href="https://chainstack.com/protocols/?utm_source=github&utm_medium=referral&utm_campaign=colibri-chainstack-tutorial">Supported protocols</a> •
-  <a target="_blank" href="https://chainstack.com/blog/?utm_source=github&utm_medium=referral&utm_campaign=colibri-chainstack-tutorial">Chainstack blog</a> •
-  <a target="_blank" href="https://docs.chainstack.com/reference/blockchain-apis?utm_source=github&utm_medium=referral&utm_campaign=colibri-chainstack-tutorial">Blockchain API reference</a> • <br>
-  • <a target="_blank" href="https://console.chainstack.com/sign-up?utm_source=github&utm_medium=referral&utm_campaign=colibri-chainstack-tutorial">Start for free</a> •
+  • <a target="_blank" href="https://chainstack.com/?utm_source=github&utm_medium=referral&utm_campaign=colibri-chainstack-examples">Homepage</a> •
+  <a target="_blank" href="https://chainstack.com/protocols/?utm_source=github&utm_medium=referral&utm_campaign=colibri-chainstack-examples">Supported protocols</a> •
+  <a target="_blank" href="https://chainstack.com/blog/?utm_source=github&utm_medium=referral&utm_campaign=colibri-chainstack-examples">Chainstack blog</a> •
+  <a target="_blank" href="https://docs.chainstack.com/reference/blockchain-apis?utm_source=github&utm_medium=referral&utm_campaign=colibri-chainstack-examples">Blockchain API reference</a> • <br>
+  • <a target="_blank" href="https://console.chainstack.com/sign-up?utm_source=github&utm_medium=referral&utm_campaign=colibri-chainstack-examples">Start for free</a> •
 </p>
 
 # Verify Ethereum RPC responses with Colibri
@@ -21,7 +21,7 @@ An app that reads from an Ethereum node takes every response on trust: a balance
 | [`src/verify.py`](src/verify.py) | Reads a balance and one block's WETH transfers through Colibri. |
 | [`src/tamper.py`](src/tamper.py) | Puts a local proxy between Colibri and your node that tampers with the responses in seven ways, and shows what a plain client and Colibri return for each. |
 
-Both run in Colibri's `LOCAL` mode: Colibri builds every proof from your node's data, with no prover server in between. Tested on 2026-11-29 with `colibri-stateless` 3.2.1 against an Ethereum Mainnet [Global Node](https://docs.chainstack.com/docs/global-elastic-node?utm_source=github&utm_medium=referral&utm_campaign=colibri-chainstack-tutorial).
+Both run in Colibri's `LOCAL` mode: Colibri builds every proof from your node's data, with no prover server in between. Tested on 2026-11-29 with `colibri-stateless` 3.2.1 against an Ethereum Mainnet [Global Node](https://docs.chainstack.com/docs/global-elastic-node?utm_source=github&utm_medium=referral&utm_campaign=colibri-chainstack-examples).
 
 ---
 
@@ -33,22 +33,22 @@ Both run in Colibri's `LOCAL` mode: Colibri builds every proof from your node's 
 
 ### 1. Prerequisites
 
-- An Ethereum Mainnet node on Chainstack that serves the Beacon Chain API. A Global Node does, on the same URL; [sign up for free](https://console.chainstack.com/sign-up?utm_source=github&utm_medium=referral&utm_campaign=colibri-chainstack-tutorial) if you don't have one.
+- An Ethereum Mainnet node on Chainstack that serves the Beacon Chain API. A Global Node does, on the same URL; [sign up for free](https://console.chainstack.com/sign-up?utm_source=github&utm_medium=referral&utm_campaign=colibri-chainstack-examples) if you don't have one.
 - [uv](https://docs.astral.sh/uv/getting-started/installation/). It uses Python 3.12, from `.python-version`, and installs it for you if needed.
 - Linux x86_64, macOS 26 or later, or Windows x86_64. `colibri-stateless` ships prebuilt wheels for Python 3.12 and 3.14 on these platforms only. There are none for Linux arm64 (including Docker on Apple Silicon), Alpine or Python 3.13.
 
 ### 2. Install
 
 ```bash
-git clone https://github.com/chainstacklabs/colibri-chainstack-tutorial.git
-cd colibri-chainstack-tutorial
+git clone https://github.com/chainstacklabs/colibri-chainstack-examples.git
+cd colibri-chainstack-examples
 uv sync
 cp .env.example .env
 ```
 
 ### 3. Set your endpoint
 
-In the [Chainstack console](https://console.chainstack.com/?utm_source=github&utm_medium=referral&utm_campaign=colibri-chainstack-tutorial), open your node's **Access and credentials** tab and put the endpoint in `.env`:
+In the [Chainstack console](https://console.chainstack.com/?utm_source=github&utm_medium=referral&utm_campaign=colibri-chainstack-examples), open your node's **Access and credentials** tab and put the endpoint in `.env`:
 
 | Variable | Value |
 |---|---|
@@ -176,7 +176,7 @@ def redacting_print(*args, **kwargs):
 colibri.client.print = redacting_print
 ```
 
-A failed request then prints `https://ethereum-mainnet.core.chainstack.com/***` instead of your token. If a token reaches a log anyway, [rotate your node credentials](https://docs.chainstack.com/docs/manage-your-node?utm_source=github&utm_medium=referral&utm_campaign=colibri-chainstack-tutorial#rotate-node-credentials).
+A failed request then prints `https://ethereum-mainnet.core.chainstack.com/***` instead of your token. If a token reaches a log anyway, [rotate your node credentials](https://docs.chainstack.com/docs/manage-your-node?utm_source=github&utm_medium=referral&utm_campaign=colibri-chainstack-examples#rotate-node-credentials).
 
 ## How it works
 
@@ -195,7 +195,7 @@ The checkpoint is the one thing Colibri trusts. By default, it fetches one from 
 
 ## Limits
 
-- **Older state is slow.** To prove a balance at an older block, the node rebuilds that block's state, which can take longer than Colibri's fixed 30-second request timeout. On Global Nodes, `eth_getProof` also covers only recent blocks; see [`eth_getProof` history limits](https://docs.chainstack.com/docs/limits?utm_source=github&utm_medium=referral&utm_campaign=colibri-chainstack-tutorial#evm-eth_getproof-history-limits).
+- **Older state is slow.** To prove a balance at an older block, the node rebuilds that block's state, which can take longer than Colibri's fixed 30-second request timeout. On Global Nodes, `eth_getProof` also covers only recent blocks; see [`eth_getProof` history limits](https://docs.chainstack.com/docs/limits?utm_source=github&utm_medium=referral&utm_campaign=colibri-chainstack-examples#evm-eth_getproof-history-limits).
 - **Blocks from before the current sync committee period** (about 27 hours) need Beacon Chain data that standard beacon nodes don't serve. For those, switch to `prover_mode=ProverMode.HYBRID` and drop `provers=[]`: Colibri then gets block headers from Corpus Core's prover and the rest from your node.
 - **Don't use `PROXY` mode with a Chainstack node.** In that mode, Colibri sends your endpoint URLs, auth token included, to Corpus Core's prover server.
 
@@ -211,8 +211,8 @@ The checkpoint is the one thing Colibri trusts. By default, it fetches one from 
 ## Learn more
 
 - [Colibri on GitHub](https://github.com/corpus-core/colibri-stateless) and [its documentation](https://corpus-core.gitbook.io/specification-colibri-stateless)
-- [Merkle proofs and `eth_getProof`](https://docs.chainstack.com/docs/deep-dive-into-merkle-proofs-and-eth-getproof-ethereum-rpc-method?utm_source=github&utm_medium=referral&utm_campaign=colibri-chainstack-tutorial)
-- [Beacon Chain API reference](https://docs.chainstack.com/reference/beacon-chain?utm_source=github&utm_medium=referral&utm_campaign=colibri-chainstack-tutorial)
+- [Merkle proofs and `eth_getProof`](https://docs.chainstack.com/docs/deep-dive-into-merkle-proofs-and-eth-getproof-ethereum-rpc-method?utm_source=github&utm_medium=referral&utm_campaign=colibri-chainstack-examples)
+- [Beacon Chain API reference](https://docs.chainstack.com/reference/beacon-chain?utm_source=github&utm_medium=referral&utm_campaign=colibri-chainstack-examples)
 
 ## License
 
