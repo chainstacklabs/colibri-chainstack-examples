@@ -1,14 +1,14 @@
-"""Lie lab: one local proxy, seven ways to lie, and what a plain client and Colibri make of each.
+"""Tamper with your Chainstack node's responses through a local proxy and compare a plain client with Colibri.
 
-Each lie is a small edit that the proxy makes to your Chainstack node's answers. For every lie,
-the script asks the same question three ways:
+Each case is one small edit that the proxy makes to the node's responses. For every case, the script
+asks the same question three ways:
 
-  1. straight from your node, which is the true answer,
-  2. as a plain JSON-RPC client, through the lying proxy,
-  3. through Colibri in local mode, through the same lying proxy.
+  1. straight from your node, which is the true value,
+  2. as a plain JSON-RPC client, through the tampering proxy,
+  3. through Colibri in local mode, through the same proxy.
 
-    uv run --env-file .env python src/lie_lab.py                # every lie
-    uv run --env-file .env python src/lie_lab.py forged-proof   # one lie
+    uv run --env-file .env python src/tamper.py                # every case
+    uv run --env-file .env python src/tamper.py forged-proof   # one case
 """
 
 import asyncio
@@ -24,14 +24,16 @@ from urllib.parse import urlsplit
 import aiohttp
 import colibri.client
 from aiohttp import web
-from colibri import Colibri
+from colibri import Colibri, ColibriError
 from colibri.types import ProverMode
 
 ENDPOINT = os.environ["CHAINSTACK_ENDPOINT"].rstrip("/")
-BEACON = os.environ.get("CHAINSTACK_BEACON_ENDPOINT", ENDPOINT).rstrip("/")
+BEACON = (os.environ.get("CHAINSTACK_BEACON_ENDPOINT") or ENDPOINT).rstrip("/")
+if not ENDPOINT.startswith("https://"):
+    sys.exit("Set CHAINSTACK_ENDPOINT in .env to your node's HTTPS endpoint.")
 
 # Colibri prints the full endpoint URL when a request fails. Redact the auth token
-# (the last path segment) and any basic-auth password from everything Colibri prints.
+# (the URL path) and any basic-auth password from everything Colibri prints.
 SECRETS = [s for url in (ENDPOINT, BEACON) for s in (urlsplit(url).path.strip("/"), urlsplit(url).password) if s]
 
 
@@ -54,8 +56,8 @@ ETH = 10**18
 
 
 # ----------------------------------------------------------------------------------------------
-# The lies. Each one takes a JSON-RPC method and its honest result, and returns the result the
-# proxy hands back instead. Methods a lie doesn't care about pass through unchanged.
+# The cases. Each edit takes a JSON-RPC method and its honest result, and returns the result the
+# proxy hands back instead. Methods a case doesn't touch pass through unchanged.
 # ----------------------------------------------------------------------------------------------
 
 
@@ -130,70 +132,70 @@ def hide_log_everywhere(method: str, result: Any) -> Any:
 
 
 @dataclass
-class Lie:
+class Case:
     name: str
     question: str  # "balance", "receipt" or "logs"
     edit: Callable[[str, Any], Any]
     what_it_does: str
-    lesson: str
+    why: str
     logs_completeness: bool = False
 
 
-LIES = [
-    Lie(
+CASES = [
+    Case(
         "fake-balance", "balance", add_1000_eth,
-        "Adds 1,000 ETH to the balance in the JSON answer and leaves the Merkle proof alone.",
+        "Adds 1,000 ETH to the balance in the JSON response and leaves the Merkle proof alone.",
         "Colibri reads the balance out of the proof, so the edited JSON field never reaches your app.",
     ),
-    Lie(
+    Case(
         "forged-proof", "balance", forge_proof,
-        "Raises the balance in the JSON answer and inside the account proof, so the two agree.",
+        "Changes the balance in the JSON response and inside the account proof, so the two agree.",
         "A change inside the proof changes its hashes, and they no longer lead to the state root "
         "in the signed block header.",
     ),
-    Lie(
+    Case(
         "flipped-receipt", "receipt", flip_status,
-        "Turns a successful transaction into a failed one, in its receipt and in the block's receipts.",
+        "Flips the status of a transaction (success to failed, or back), in its receipt and in the block's receipts.",
         "Receipts hash up to the receipts root in the signed block header, so a flipped status breaks the proof.",
     ),
-    Lie(
+    Case(
         "inflated-transfer", "logs", inflate_transfer,
         "Multiplies the amount of the first WETH transfer by 10 in eth_getLogs. Receipts stay honest.",
         "Colibri checks every log against the receipt it came from, and the edited log isn't in any receipt.",
     ),
-    Lie(
+    Case(
         "hidden-log", "logs", hide_log,
         "Removes one WETH transfer from eth_getLogs. logs_completeness is off.",
         "Without logs_completeness, Colibri proves that each returned log is real, not that none is missing. "
         "A hidden deposit goes unnoticed.",
     ),
-    Lie(
+    Case(
         "hidden-log-completeness", "logs", hide_log,
-        "The same lie as hidden-log, with logs_completeness on.",
+        "The same edit as hidden-log, with logs_completeness on.",
         "With logs_completeness on, Colibri ignores eth_getLogs and builds the list from the block's receipts, "
         "so the hidden transfer comes back.",
         logs_completeness=True,
     ),
-    Lie(
+    Case(
         "hidden-log-everywhere", "logs", hide_log_everywhere,
         "Removes one WETH transfer from eth_getLogs and from the block's receipts. logs_completeness is on.",
         "The edited receipts no longer hash to the receipts root in the signed block header, "
-        "so Colibri rejects the answer.",
+        "so Colibri rejects the response.",
         logs_completeness=True,
     ),
 ]
 
 
 # ----------------------------------------------------------------------------------------------
-# The lying proxy: forwards every request to your node, applies the active lie to the answer,
-# and counts what it was asked for.
+# The tampering proxy: forwards every request to your node, applies the active case's edit to the
+# response, and counts what it was asked for.
 # ----------------------------------------------------------------------------------------------
 
 
-class LyingProxy:
+class TamperingProxy:
     def __init__(self, session: aiohttp.ClientSession):
         self.session = session
-        self.lie: Lie | None = None
+        self.case: Case | None = None
         self.asked: Counter = Counter()
 
     async def handle(self, request: web.Request) -> web.Response:
@@ -218,22 +220,29 @@ class LyingProxy:
             calls, answer = json.loads(body), json.loads(data)
         except ValueError:
             return web.Response(body=data, status=status, content_type=ctype)
-        pairs = zip(calls, answer) if isinstance(calls, list) else [(calls, answer)]
+        if isinstance(calls, list):  # a batch: match each reply to its call by id, not by position
+            replies = {reply.get("id"): reply for reply in answer if isinstance(reply, dict)} if isinstance(answer, list) else {}
+            pairs = [(call, replies.get(call.get("id"))) for call in calls]
+        else:
+            pairs = [(calls, answer)]
         for call, reply in pairs:
             self.asked[call["method"]] += 1
-            if self.lie and isinstance(reply, dict) and reply.get("result") is not None:
-                reply["result"] = self.lie.edit(call["method"], reply["result"])
+            if self.case and isinstance(reply, dict) and reply.get("result") is not None:
+                reply["result"] = self.case.edit(call["method"], reply["result"])
         return web.json_response(answer, status=status)
 
 
 async def plain_call(session: aiohttp.ClientSession, url: str, method: str, params: list) -> Any:
-    """What an app without verification does: send the request and believe the answer."""
+    """What an app without verification does: send the request and believe the response."""
     async with session.post(url, json={"jsonrpc": "2.0", "id": 1, "method": method, "params": params}) as response:
-        return (await response.json())["result"]
+        if response.status != 200:
+            # No URL in the message: it holds the token.
+            raise SystemExit(f"{method}: the node responded with HTTP {response.status}")
+        return (await response.json(content_type=None))["result"]
 
 
 def describe(result: Any) -> str:
-    """A short, comparable summary of an answer."""
+    """A short, comparable summary of a response."""
     if isinstance(result, str):
         value = int(result, 16)
         return f"{value / ETH:,.4f} ETH" if value > 10**12 else str(value)  # small numbers, like a nonce, as-is
@@ -244,13 +253,13 @@ def describe(result: Any) -> str:
 
 
 async def main() -> None:
-    names = sys.argv[1:] or [lie.name for lie in LIES]
-    unknown = set(names) - {lie.name for lie in LIES}
+    names = sys.argv[1:] or [case.name for case in CASES]
+    unknown = set(names) - {case.name for case in CASES}
     if unknown:
-        sys.exit(f"Unknown lie: {', '.join(sorted(unknown))}. Pick from: {', '.join(lie.name for lie in LIES)}")
+        sys.exit(f"Unknown case: {', '.join(sorted(unknown))}. Pick from: {', '.join(case.name for case in CASES)}")
 
     async with aiohttp.ClientSession() as session:
-        proxy = LyingProxy(session)
+        proxy = TamperingProxy(session)
         app = web.Application()
         app.router.add_route("*", "/{path:.*}", proxy.handle)
         runner = web.AppRunner(app, access_log=None)
@@ -260,23 +269,29 @@ async def main() -> None:
         await web.SockSite(runner, sock).start()
         proxy_url = f"http://127.0.0.1:{sock.getsockname()[1]}"
 
-        # One block a few slots behind the head, so its header and receipts are available everywhere.
+        # A fixed block a few blocks behind the head, so the node, the plain client and Colibri all read
+        # the same block. It needs a transaction for the receipt case; a rare empty block is skipped.
         head = int(await plain_call(session, ENDPOINT, "eth_blockNumber", []), 16)
-        block = hex(head - 5)
-        first_tx = (await plain_call(session, ENDPOINT, "eth_getBlockByNumber", [block, False]))["transactions"][0]
+        for number in range(head - 5, head - 25, -1):
+            transactions = (await plain_call(session, ENDPOINT, "eth_getBlockByNumber", [hex(number), False]))["transactions"]
+            if transactions:
+                break
+        else:
+            sys.exit("No transactions in the last 25 blocks.")
+        block, first_tx = hex(number), transactions[0]
         questions = {
             "balance": ("eth_getBalance", [WALLET, block]),
             "receipt": ("eth_getTransactionReceipt", [first_tx]),
             "logs": ("eth_getLogs", [{"address": WETH, "topics": [TRANSFER], "fromBlock": block, "toBlock": block}]),
         }
-        print(f"Block {head - 5}. Colibri runs in local mode: every proof comes from your node, through the proxy.")
+        print(f"Block {number}. Colibri runs in local mode: every proof comes from your node, through the proxy.")
 
         summary = []
-        for lie in (lie for lie in LIES if lie.name in names):
-            method, params = questions[lie.question]
+        for case in (case for case in CASES if case.name in names):
+            method, params = questions[case.question]
             truth = describe(await plain_call(session, ENDPOINT, method, params))
 
-            proxy.lie = lie
+            proxy.case = case
             plain = describe(await plain_call(session, proxy_url, method, params))
 
             proxy.asked.clear()
@@ -286,34 +301,41 @@ async def main() -> None:
                 provers=[],
                 eth_rpcs=[proxy_url],
                 beacon_apis=[proxy_url],
-                logs_completeness=lie.logs_completeness,
+                logs_completeness=case.logs_completeness,
             )
             try:
-                verified = describe(await asyncio.wait_for(client.rpc(method, params), timeout=120))
-                verdict = "true value" if verified == truth else "FOOLED"
-            except Exception as error:
-                message = redact(str(error)).splitlines()[0]
+                result = await asyncio.wait_for(client.rpc(method, params), timeout=120)
+            except asyncio.TimeoutError:
+                verified, verdict = "no response from the node in 120 seconds", "node error"
+            except ColibriError as error:
+                message = (redact(str(error)).splitlines() or ["(no message)"])[0]
                 if "All servers failed" in message:
-                    # The node itself didn't answer (an outage or a timeout), so there's no proof to judge.
-                    verified, verdict = f"no answer from the node: {message}", "node error"
+                    # The node itself didn't respond (an outage or a timeout), so there's no proof to judge.
+                    verified, verdict = f"no response from the node: {message}", "node error"
                 else:
                     verified, verdict = f"rejected: {message}", "caught"
-            proxy.lie = None
+            else:
+                verified = describe(result)
+                verdict = "true value" if verified == truth else "FOOLED"
+            proxy.case = None
+            plain_verdict = "fooled" if plain != truth else "not affected"
 
-            print(f"\n== {lie.name}: {method}")
-            print(f"   The lie:          {lie.what_it_does}")
-            print(f"   True answer:      {truth}")
-            print(f"   Plain client:     {plain}  ->  {'fooled' if plain != truth else 'not affected'}")
+            print(f"\n== {case.name}: {method}")
+            print(f"   Tampering:        {case.what_it_does}")
+            print(f"   True value:       {truth}")
+            print(f"   Plain client:     {plain}  ->  {plain_verdict}")
             print(f"   Colibri:          {verified}  ->  {verdict}")
-            print(f"   Colibri asked for {', '.join(f'{name} x{count}' for name, count in proxy.asked.items())}")
-            print(f"   Lesson:           {lie.lesson}")
-            summary.append((lie.name, "fooled" if plain != truth else "not affected", verdict))
+            print(f"   Requests:         {', '.join(f'{name} x{count}' for name, count in proxy.asked.items())}")
+            print(f"   Why:              {case.why}")
+            summary.append((case.name, plain_verdict, verdict))
 
-        print("\nSummary")
-        print(f"   {'lie':<26}{'plain client':<16}Colibri")
-        for name, plain_verdict, colibri_verdict in summary:
-            print(f"   {name:<26}{plain_verdict:<16}{colibri_verdict}")
         await runner.cleanup()
 
+    print("\nSummary")
+    print(f"   {'case':<26}{'plain client':<16}Colibri")
+    for name, plain_verdict, colibri_verdict in summary:
+        print(f"   {name:<26}{plain_verdict:<16}{colibri_verdict}")
 
-asyncio.run(main())
+
+if __name__ == "__main__":
+    asyncio.run(main())
