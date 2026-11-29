@@ -10,7 +10,7 @@ You'll run three short scripts:
 | [`src/catch_a_lie.py`](src/catch_a_lie.py) | Put a lying proxy between Colibri and your node, and watch Colibri reject the lie |
 | [`src/lie_lab.py`](src/lie_lab.py) | Seven different lies, side by side: what a plain client believes and what Colibri does |
 
-Tested on 2026-11-23 with `colibri-stateless` 3.1.1 against an Ethereum Mainnet Global Node on Chainstack.
+Tested on 2026-11-29 with `colibri-stateless` 3.2.1 against an Ethereum Mainnet Global Node on Chainstack.
 
 ```text
 colibri-chainstack-tutorial/
