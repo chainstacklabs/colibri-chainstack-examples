@@ -1,12 +1,13 @@
-"""Verify recent Ethereum Mainnet answers from a Chainstack node with Colibri, without trusting the node.
+"""Verify recent Ethereum Mainnet responses from a Chainstack node with Colibri, without trusting the node.
 
-    export CHAINSTACK_ENDPOINT=YOUR_CHAINSTACK_ENDPOINT
-    export CHAINSTACK_BEACON_ENDPOINT=YOUR_CHAINSTACK_BEACON_ENDPOINT  # optional, defaults to CHAINSTACK_ENDPOINT
-    uv run python src/verify.py
+    uv run --env-file .env python src/verify.py
+
+Reads CHAINSTACK_ENDPOINT and, if your node has a separate one, CHAINSTACK_BEACON_ENDPOINT from .env.
 """
 
 import asyncio
 import os
+import sys
 from urllib.parse import urlsplit
 
 import colibri.client
@@ -14,10 +15,12 @@ from colibri import Colibri
 from colibri.types import ProverMode
 
 ENDPOINT = os.environ["CHAINSTACK_ENDPOINT"]
-BEACON = os.environ.get("CHAINSTACK_BEACON_ENDPOINT", ENDPOINT)
+BEACON = os.environ.get("CHAINSTACK_BEACON_ENDPOINT") or ENDPOINT
+if not ENDPOINT.startswith("https://"):
+    sys.exit("Set CHAINSTACK_ENDPOINT in .env to your node's HTTPS endpoint.")
 
 # Colibri prints the full endpoint URL when a request fails. Redact the auth token
-# (the last path segment) and any basic-auth password from everything Colibri prints.
+# (the URL path) and any basic-auth password from everything Colibri prints.
 SECRETS = [s for url in (ENDPOINT, BEACON) for s in (urlsplit(url).path.strip("/"), urlsplit(url).password) if s]
 
 
@@ -45,14 +48,17 @@ async def main() -> None:
         logs_completeness=True,  # prove that eth_getLogs left nothing out
     )
 
-    balance = await client.rpc("eth_getBalance", [WALLET, "latest"])
-    print(f"Verified balance: {int(balance, 16) / 10**18:.4f} ETH")
-
-    # A block a few slots behind the head, so its receipts and header are available everywhere.
+    # A fixed block a few blocks behind the head, so both calls read the same block. "latest" works too.
     head = int(await client.rpc("eth_blockNumber", []), 16)
     block = hex(head - 5)
+    print(f"Block {head - 5}")
+
+    balance = await client.rpc("eth_getBalance", [WALLET, block])
+    print(f"Verified balance of vitalik.eth: {int(balance, 16) / 10**18:.4f} ETH")
+
     logs = await client.rpc("eth_getLogs", [{"address": WETH, "topics": [TRANSFER], "fromBlock": block, "toBlock": block}])
-    print(f"Verified WETH transfers in block {int(block, 16)}: {len(logs)}")
+    print(f"Verified WETH transfers: {len(logs)}")
 
 
-asyncio.run(main())
+if __name__ == "__main__":
+    asyncio.run(main())

@@ -1,209 +1,219 @@
+<img width="1200" alt="Labs" src="https://user-images.githubusercontent.com/99700157/213291931-5a822628-5b8a-4768-980d-65f324985d32.png">
+
+<p>
+ <h3 align="center">Chainstack is the leading suite of services connecting developers with Web3 infrastructure</h3>
+</p>
+
+<p align="center">
+  • <a target="_blank" href="https://chainstack.com/?utm_source=github&utm_medium=referral&utm_campaign=colibri-chainstack-tutorial">Homepage</a> •
+  <a target="_blank" href="https://chainstack.com/protocols/?utm_source=github&utm_medium=referral&utm_campaign=colibri-chainstack-tutorial">Supported protocols</a> •
+  <a target="_blank" href="https://chainstack.com/blog/?utm_source=github&utm_medium=referral&utm_campaign=colibri-chainstack-tutorial">Chainstack blog</a> •
+  <a target="_blank" href="https://docs.chainstack.com/reference/blockchain-apis?utm_source=github&utm_medium=referral&utm_campaign=colibri-chainstack-tutorial">Blockchain API reference</a> • <br>
+  • <a target="_blank" href="https://console.chainstack.com/sign-up?utm_source=github&utm_medium=referral&utm_campaign=colibri-chainstack-tutorial">Start for free</a> •
+</p>
+
 # Verify Ethereum RPC responses with Colibri
 
-When your app asks an Ethereum node for a balance, a receipt or a list of events, the node just answers, and your app takes its word for it. This repo shows how to stop taking its word: with the [Colibri](https://github.com/corpus-core/colibri-stateless) light client, every answer from your Chainstack node comes with a cryptographic proof, and Colibri checks the proof before your app sees the value.
+An app that reads from an Ethereum node takes every response on trust: a balance, a receipt or a list of events looks the same whether it's true or not. This repo shows how to check responses from your Chainstack node before your app uses them, with [Colibri](https://github.com/corpus-core/colibri-stateless), a stateless light client by Corpus Core. For every call it can verify, Colibri fetches a Merkle proof from the node and checks it against a block header signed by Ethereum's validators. A tampered response either raises an error or is replaced by the value in the proof. A left-out event log is caught only with `logs_completeness=True`, and a few methods, such as `eth_estimateGas`, aren't verified at all.
 
-You'll run three short scripts:
-
-| Script | What it shows |
+| Script | What it does |
 |---|---|
-| [`src/verify.py`](src/verify.py) | Verify a balance and a log search against your own node |
-| [`src/catch_a_lie.py`](src/catch_a_lie.py) | Put a lying proxy between Colibri and your node, and watch Colibri reject the lie |
-| [`src/lie_lab.py`](src/lie_lab.py) | Seven different lies, side by side: what a plain client believes and what Colibri does |
+| [`src/verify.py`](src/verify.py) | Reads a balance and one block's WETH transfers through Colibri. |
+| [`src/tamper.py`](src/tamper.py) | Puts a local proxy between Colibri and your node that tampers with the responses in seven ways, and shows what a plain client and Colibri return for each. |
 
-Tested on 2026-11-29 with `colibri-stateless` 3.2.1 against an Ethereum Mainnet Global Node on Chainstack.
+Both run in Colibri's `LOCAL` mode: Colibri builds every proof from your node's data, with no prover server in between. Tested on 2026-11-29 with `colibri-stateless` 3.2.1 against an Ethereum Mainnet [Global Node](https://docs.chainstack.com/docs/global-elastic-node?utm_source=github&utm_medium=referral&utm_campaign=colibri-chainstack-tutorial).
 
-```text
-colibri-chainstack-tutorial/
-├── src/
-│   ├── verify.py        lesson 1
-│   ├── catch_a_lie.py   lesson 2
-│   └── lie_lab.py       lesson 3
-├── .env.example         your endpoints go in .env, a copy of this file
-├── pyproject.toml       dependencies, pinned
-└── README.md            this guide
-```
+---
 
-Run every command from the repo root.
+**⚠️ Not for production:** this is example code and isn't audited.
 
-## What you'll learn
+---
 
-- Why a plain JSON-RPC answer can't be checked, and what a proof adds.
-- How Colibri ties a single value, like a balance, to a block header signed by Ethereum's validators.
-- Which lies Colibri catches, which one it misses by default, and the option that closes the gap.
-- How to keep your auth token out of logs when you use Colibri.
+## Getting started
 
-## Why a plain RPC answer isn't enough
+### 1. Prerequisites
 
-A JSON-RPC answer is just data. `{"result": "0x5076..."}` looks the same whether it's true or not, and your app has no way to tell. That means you trust:
+- An Ethereum Mainnet node on Chainstack that serves the Beacon Chain API. A Global Node does, on the same URL; [sign up for free](https://console.chainstack.com/sign-up?utm_source=github&utm_medium=referral&utm_campaign=colibri-chainstack-tutorial) if you don't have one.
+- [uv](https://docs.astral.sh/uv/getting-started/installation/). It uses Python 3.12, from `.python-version`, and installs it for you if needed.
+- Linux x86_64, macOS 26 or later, or Windows x86_64. `colibri-stateless` ships prebuilt wheels for Python 3.12 and 3.14 on these platforms only. There are none for Linux arm64 (including Docker on Apple Silicon), Alpine or Python 3.13.
 
-- **the node**, which can be buggy, out of sync, misconfigured, or compromised;
-- **everything on the path**: load balancers, proxies, browser extensions, corporate networks;
-- **one provider for many apps**: if a big provider serves bad data, every app on it believes it at once.
-
-The classic fix is to run your own full node, which takes terabytes of disk and constant syncing. A light client like Colibri gets you most of that safety from a node you don't run yourself: you keep using a provider, but you stop trusting it.
-
-## How Colibri checks an answer
-
-Ethereum already commits to all of its data with hashes. Every block header holds a **state root** (one hash that covers every account balance, nonce and contract storage) and a **receipts root** (one hash that covers every transaction outcome and event in the block). A group of 512 validators, the **sync committee**, signs the block headers.
-
-For each call your app makes, Colibri:
-
-1. Fetches the data and its **Merkle proof** from your node: for a balance, `eth_getProof`; for logs, the block's receipts.
-2. Fetches the beacon block from your node's Beacon Chain endpoint and checks the sync committee's signature over the header.
-3. Checks that the block's execution payload, which holds the state root and the receipts root, belongs to that signed header.
-4. Hashes the proof up to the state root or the receipts root. If the hashes match, Colibri returns the value. If not, it raises an error.
-
-```mermaid
-sequenceDiagram
-    participant App
-    participant Colibri
-    participant Node as Chainstack node
-    App->>Colibri: eth_getBalance(address)
-    Colibri->>Node: eth_getProof(address)
-    Colibri->>Node: beacon block and sync committee data
-    Colibri->>Colibri: check signature, then hash the proof up to the state root
-    Colibri-->>App: verified balance, or an error
-```
-
-A node that lies has two options, and both fail. It can change the plain JSON field and leave the proof alone, and Colibri ignores the field and reads the value from the proof. Or it can change the proof too, and the hashes stop matching. To get past Colibri, it would have to forge the sync committee's signatures, or trick Colibri about its starting point.
-
-That starting point is the one thing Colibri has to trust: a recent **checkpoint** (a beacon block root). On first start, it fetches one from public checkpointz servers and saves its sync state in a local folder, so later runs continue from there. You can pin the starting point yourself with the `trusted_checkpoint` option.
-
-## What you need
-
-- A [Chainstack account](https://console.chainstack.com) with an Ethereum Mainnet node. A [Global Node](https://docs.chainstack.com/docs/global-elastic-node) works.
-- [uv](https://docs.astral.sh/uv/), which installs Python 3.12 for you if needed.
-- Linux x86_64, macOS 26 or later, or Windows x86_64. `colibri-stateless` ships prebuilt wheels for Python 3.12 and 3.14 on these platforms only.
-
-## Set up
+### 2. Install
 
 ```bash
-git clone <this repo>
+git clone https://github.com/chainstacklabs/colibri-chainstack-tutorial.git
 cd colibri-chainstack-tutorial
 uv sync
 cp .env.example .env
 ```
 
-Open `.env` and paste your node's endpoints. On Chainstack, open your node's **Access and credentials** tab and copy the HTTPS endpoint and the Beacon Chain endpoint. If your node shows one URL for both, set only `CHAINSTACK_ENDPOINT`.
+### 3. Set your endpoint
 
-`.env` is git-ignored: your endpoint URL contains your auth token, so it should never land in git.
+In the [Chainstack console](https://console.chainstack.com/?utm_source=github&utm_medium=referral&utm_campaign=colibri-chainstack-tutorial), open your node's **Access and credentials** tab and put the endpoint in `.env`:
 
-## Lesson 1: verify a balance and a log search
+| Variable | Value |
+|---|---|
+| `CHAINSTACK_ENDPOINT` | The node's HTTPS endpoint, such as `https://ethereum-mainnet.core.chainstack.com/<token>`. |
+| `CHAINSTACK_BEACON_ENDPOINT` | Optional. Uncomment and set it only if the console lists a separate Beacon Chain endpoint. |
+
+The URL contains your auth token. `.env` is git-ignored; keep the token there and nowhere else.
+
+### 4. Run
+
+Run every command from the repo root.
 
 ```bash
 uv run --env-file .env python src/verify.py
+uv run --env-file .env python src/tamper.py
 ```
+
+The first run takes 10 to 15 seconds while Colibri runs its first sync (see [How it works](#how-it-works)). It saves the sync state in `colibri_states` under your system's temp folder, and later runs continue from there. Set `C4_STATES_DIR` to use another folder.
+
+## Verified reads: verify.py
+
+[`src/verify.py`](src/verify.py) asks for the balance of vitalik.eth and for the WETH transfers in one block, and prints them only after Colibri has checked the proofs:
 
 ```text
-Verified balance: 5.7996 ETH
-Verified WETH transfers in block 26476760: 50
+Block 26523597
+Verified balance of vitalik.eth: 5.8016 ETH
+Verified WETH transfers: 58
 ```
 
-Your numbers will differ. Read [`src/verify.py`](src/verify.py): it's under 60 lines. The settings that matter are in the `Colibri(...)` call:
+Your numbers will differ. The script reads a fixed block five blocks behind the head, so both calls read the same block; `"latest"` works too. Each verified call takes about one to five seconds; a plain call takes a fraction of a second.
 
-| Setting | What it does |
-|---|---|
-| `prover_mode=ProverMode.LOCAL` | Colibri builds every proof itself from your node. No third-party server sits between your app and your node. |
-| `provers=[]` | No Corpus Core prover server at all. |
-| `eth_rpcs=[ENDPOINT]` | Where proofs, blocks and receipts come from. |
-| `beacon_apis=[BEACON]` | Where signed headers and sync committee data come from. |
-| `logs_completeness=True` | Colibri also proves that the log search left nothing out. Lesson 3 shows why this matters. |
+## Tampered responses: tamper.py
 
-From your app's side, `client.rpc("eth_getBalance", ...)` looks like any RPC call. The difference: if it returns, the value was checked.
-
-## Lesson 2: catch a lie
+[`src/tamper.py`](src/tamper.py) starts a proxy on your machine that forwards every request to your node and tampers with the response. Each case asks the same question three ways: straight from your node (the true value), as a plain JSON-RPC client through the proxy, and with Colibri, also through the proxy. All seven cases take about 20 seconds. To run one case, pass its name:
 
 ```bash
-uv run --env-file .env python src/catch_a_lie.py
+uv run --env-file .env python src/tamper.py forged-proof
 ```
 
-```text
-Rejected: invalid full-receipts proof, receiptsRoot mismatch!
-```
-
-[`src/catch_a_lie.py`](src/catch_a_lie.py) starts a small web server on your machine that pretends to be your node. It forwards every request to your real node, but it removes one WETH transfer from the block's receipts before it hands them to Colibri. A plain client would report one transfer fewer and never know. Colibri rebuilds the receipts root from the edited receipts, gets a different hash than the one in the signed block header, and refuses to answer.
-
-## Lesson 3: the lie lab
-
-```bash
-uv run --env-file .env python src/lie_lab.py                # every lie, about 30 seconds
-uv run --env-file .env python src/lie_lab.py forged-proof   # one lie
-```
-
-[`src/lie_lab.py`](src/lie_lab.py) runs the same lying proxy with seven different lies. For each lie, it asks the same question three ways: straight from your node (the truth), as a plain client through the proxy, and through Colibri through the proxy. One lie from a run:
+One case from a run:
 
 ```text
 == forged-proof: eth_getBalance
-   The lie:          Raises the balance in the JSON answer and inside the account proof, so the two agree.
-   True answer:      5.7996 ETH
-   Plain client:     17.3288 ETH  ->  fooled
+   Tampering:        Changes the balance in the JSON response and inside the account proof, so the two agree.
+   True value:       5.8016 ETH
+   Plain client:     17.3308 ETH  ->  fooled
    Colibri:          rejected: invalid account proof on execution layer!  ->  caught
-   Colibri asked for eth_getBlockByNumber x1, Beacon Chain: headers x1, Beacon Chain: blocks x2, eth_getProof x1
-   Lesson:           A change inside the proof changes its hashes, and they no longer lead to the state root in the signed block header.
+   Requests:         eth_getBlockByNumber x1, Beacon Chain: headers x1, Beacon Chain: blocks x2, eth_getProof x1
+   Why:              A change inside the proof changes its hashes, and they no longer lead to the state root in the signed block header.
 ```
 
-The summary from the same run:
+`Requests` shows the cost of verification: one verified balance takes a proof, a block, a header and two beacon blocks. All seven cases:
 
-| Lie | Plain client | Colibri |
-|---|---|---|
-| `fake-balance`: +1,000 ETH in the JSON field only | fooled | returns the true value |
-| `forged-proof`: balance changed inside the proof too | fooled | rejects |
-| `flipped-receipt`: a successful transaction shown as failed | fooled | rejects |
-| `inflated-transfer`: a transfer amount ×10 in `eth_getLogs` | fooled | rejects |
-| `hidden-log`: one transfer removed from `eth_getLogs` | fooled | **fooled** |
-| `hidden-log-completeness`: the same lie, `logs_completeness` on | fooled | returns the true list |
-| `hidden-log-everywhere`: removed from the receipts too, `logs_completeness` on | fooled | rejects |
+| Case | Call | What the proxy changes | Plain client | Colibri |
+|---|---|---|---|---|
+| `fake-balance` | `eth_getBalance` | +1,000 ETH in the JSON balance field only | fooled | true value |
+| `forged-proof` | `eth_getBalance` | the balance inside the proof too | fooled | caught |
+| `flipped-receipt` | `eth_getTransactionReceipt` | the transaction's status, success ↔ failed | fooled | caught |
+| `inflated-transfer` | `eth_getLogs` | one transfer amount ×10 | fooled | caught |
+| `hidden-log` | `eth_getLogs` | one transfer removed | fooled | FOOLED |
+| `hidden-log-completeness` | `eth_getLogs` | the same, with `logs_completeness` on | fooled | true value |
+| `hidden-log-everywhere` | `eth_getLogs` | the transfer removed from the block's receipts too, `logs_completeness` on | fooled | caught |
 
-Look at `hidden-log`. By default, Colibri proves that every log it returns is real, but not that the list is complete, so a node can quietly leave an event out. For a deposit watcher that's exactly the lie that hurts. With `logs_completeness=True`, Colibri stops using `eth_getLogs` and builds the list from the block's receipts, which are covered by the signed receipts root. Turn it on whenever a missing event matters.
+The run ends with a `Summary` table of these verdicts. `node error` in place of a verdict means the node didn't respond (an outage or a timeout), so there was nothing to check; run the case again.
 
-The line `Colibri asked for` shows the real cost of verification: one verified balance takes a proof, a block, a header and two beacon blocks. That's why a verified call takes from under a second to a few seconds, while a plain call takes a fraction of a second.
+`hidden-log` is the case Colibri misses by default. It proves that each returned log is real, not that the list is complete, so a node can leave an event out. With `logs_completeness=True`, Colibri builds the list from the block's receipts, which the signed receipts root covers. Turn it on whenever a missing event matters, for example in a deposit watcher.
 
-## Try it yourself
+## Use Colibri in your app
 
-1. Run `uv run --env-file .env python src/lie_lab.py hidden-log hidden-log-completeness`. It's the same lie twice, with different results. Before you read the lesson lines, explain why to yourself.
-2. In `src/verify.py`, replace `WALLET` with your own address, or `WETH` with a token you hold.
-3. Write your own lie: make the proxy add 1 to the `nonce` field of `eth_getProof`, and ask for `eth_getTransactionCount`. You need three small changes in `src/lie_lab.py`: a function like `add_1000_eth` that edits the nonce, a new `Lie(...)` entry in `LIES`, and a `"nonce"` question in `questions` inside `main()`. Guess first: does Colibri reject the answer or return the true nonce?
-
-   <details><summary>Answer</summary>
-
-   It returns the true nonce, for the same reason as `fake-balance`: Colibri reads the nonce from the account proof, not from the JSON field next to it.
-
-   </details>
-
-## What local mode can and can't do
-
-- **Recent data works with your node alone.** Every script here reads a block about a minute old.
-- **Older state is harder.** To prove a balance at an older block, the node has to rebuild that block's state, which can be slow. Colibri's Python client gives every request a fixed 30-second timeout. On Global Nodes, `eth_getProof` also only covers recent blocks; see [the `eth_getProof` limits](https://docs.chainstack.com/docs/limits).
-- **Blocks from before the current sync committee period** (the committee changes about every 27 hours) need extra Beacon Chain data that standard beacon nodes don't serve. For those, Colibri's `HYBRID` mode gets block headers from Corpus Core's prover and the rest from your node.
-- **Don't use `PROXY` mode with a Chainstack node.** In that mode, Colibri sends your endpoint URLs, including your auth token, to Corpus Core's prover server.
-
-## Keep your auth token out of logs
-
-The Colibri Python client prints the full endpoint URL when a request fails or times out ([issue #433](https://github.com/corpus-core/colibri-stateless/issues/433)), and a Chainstack endpoint URL contains your auth token. Every script in this repo replaces Colibri's `print` with a version that removes the token first:
+The client from [`src/verify.py`](src/verify.py), inside an async function:
 
 ```python
+import os
+
+from colibri import Colibri
+from colibri.types import ProverMode
+
+ENDPOINT = os.environ["CHAINSTACK_ENDPOINT"]
+BEACON = os.environ.get("CHAINSTACK_BEACON_ENDPOINT") or ENDPOINT
+
+
+async def get_balance(address: str, block: str) -> int:
+    client = Colibri(
+        chain_id=1,
+        prover_mode=ProverMode.LOCAL,
+        provers=[],
+        eth_rpcs=[ENDPOINT],
+        beacon_apis=[BEACON],
+        logs_completeness=True,
+    )
+    return int(await client.rpc("eth_getBalance", [address, block]), 16)
+```
+
+| Setting | What it does |
+|---|---|
+| `prover_mode=ProverMode.LOCAL` | Colibri builds every proof itself from your node. |
+| `provers=[]` | No Corpus Core prover server. Leave it out and Colibri sends requests to Corpus Core's provers. |
+| `eth_rpcs=[ENDPOINT]` | Where proofs, blocks and receipts come from. Leave it out and Colibri uses Corpus Core's and public endpoints, not your node. |
+| `beacon_apis=[BEACON]` | Where the signed block headers come from. Leave it out and Colibri uses Corpus Core's and public Beacon Chain APIs. |
+| `logs_completeness=True` | Catches events the node leaves out. See the `hidden-log` case above. |
+
+- `rpc()` is async. From synchronous code, wrap the call in `asyncio.run(...)`.
+- Not every method is verified. `eth_gasPrice`, `eth_feeHistory`, `eth_estimateGas` and `eth_sendRawTransaction` pass through Colibri unchecked. `client.get_method_support(method)` returns `MethodType.PROOFABLE` for methods Colibri verifies, `MethodType.LOCAL` for ones it answers itself (such as `eth_chainId`), and `UNPROOFABLE`, `NOT_SUPPORTED` or `UNDEFINED` for the rest. Import it with `from colibri import MethodType`.
+- Failures raise `colibri.ColibriError`. A rejected proof and an unreachable node both raise it; a node that didn't respond shows up as `All servers failed for request: ...`.
+
+### Keep your auth token out of logs
+
+The Colibri Python client prints the full endpoint URL when a request fails or times out ([issue #433](https://github.com/corpus-core/colibri-stateless/issues/433)), and a Chainstack endpoint URL contains your auth token. Both scripts replace Colibri's `print` with a version that removes the token. Put this block in your own code before you create the `Colibri` client:
+
+```python
+from urllib.parse import urlsplit
+
+import colibri.client
+
+SECRETS = [s for url in (ENDPOINT, BEACON) for s in (urlsplit(url).path.strip("/"), urlsplit(url).password) if s]
+
+
+def redacting_print(*args, **kwargs):
+    text = " ".join(str(arg) for arg in args)
+    for secret in SECRETS:
+        text = text.replace(secret, "***")
+    print(text, **kwargs)
+
+
 colibri.client.print = redacting_print
 ```
 
-Copy that block from the top of [`src/verify.py`](src/verify.py) into your own code, before you create the `Colibri` client. A failed request then prints `https://ethereum-mainnet.core.chainstack.com/***/...` instead of your token. If a token reaches a log anyway, [rotate your node credentials](https://docs.chainstack.com/docs/manage-your-node#rotate-node-credentials).
+A failed request then prints `https://ethereum-mainnet.core.chainstack.com/***` instead of your token. If a token reaches a log anyway, [rotate your node credentials](https://docs.chainstack.com/docs/manage-your-node?utm_source=github&utm_medium=referral&utm_campaign=colibri-chainstack-tutorial#rotate-node-credentials).
 
-## Words used here
+## How it works
 
-| Term | Meaning |
+Every Ethereum block header holds a **state root**, one hash that covers every account and all contract storage, and a **receipts root**, one hash that covers the outcome and events of every transaction in the block. A **sync committee** of 512 validators signs the block headers.
+
+For each call, Colibri:
+
+1. Fetches the data and its Merkle proof from your node: `eth_getProof` for a balance, the block's receipts for logs.
+2. Fetches the beacon block from your node's Beacon Chain API and checks the sync committee's signature over the header.
+3. Checks that the block's execution payload, which holds the state root and the receipts root, belongs to that signed header.
+4. Hashes the proof up to the state root or the receipts root. If the hashes match, it returns the value from the proof. If not, it raises an error.
+
+To check signatures, Colibri needs to know the current sync committee. It starts from a recent **checkpoint** (a beacon block root) and downloads light client updates from there up to the current committee. That is the first sync; its state is saved and reused on later runs.
+
+The checkpoint is the one thing Colibri trusts. By default, it fetches one from public checkpointz servers, and if they all fail, from your node. To choose it yourself, pass `trusted_checkpoint` (a `0x`-prefixed beacon block root) from a source you trust, together with `checkpointz=[]`, and start from an empty sync state (a new `C4_STATES_DIR`). Use a recent root, such as the latest finalized checkpoint. Don't set `checkpointz=[]` without a pin: Colibri then asks your node for the checkpoint, and the node you're checking picks the starting point.
+
+## Limits
+
+- **Older state is slow.** To prove a balance at an older block, the node rebuilds that block's state, which can take longer than Colibri's fixed 30-second request timeout. On Global Nodes, `eth_getProof` also covers only recent blocks; see [`eth_getProof` history limits](https://docs.chainstack.com/docs/limits?utm_source=github&utm_medium=referral&utm_campaign=colibri-chainstack-tutorial#evm-eth_getproof-history-limits).
+- **Blocks from before the current sync committee period** (about 27 hours) need Beacon Chain data that standard beacon nodes don't serve. For those, switch to `prover_mode=ProverMode.HYBRID` and drop `provers=[]`: Colibri then gets block headers from Corpus Core's prover and the rest from your node.
+- **Don't use `PROXY` mode with a Chainstack node.** In that mode, Colibri sends your endpoint URLs, auth token included, to Corpus Core's prover server.
+
+## Troubleshooting
+
+| Symptom | Cause |
 |---|---|
-| Merkle proof | The few hashes needed to show that one piece of data is part of a big structure summarized by a single root hash. |
-| State root | One hash in each block header that covers every account and all contract storage at that block. |
-| Receipts root | One hash in each block header that covers the outcome and events of every transaction in that block. |
-| Sync committee | 512 validators that sign every block header. A light client checks their signature instead of re-running the chain. |
-| Checkpoint | A recent beacon block root the client trusts as its starting point. |
-| Light client | A client that checks proofs of chain data without storing or executing the whole chain. |
+| `uv sync`: `doesn't have a source distribution or wheel for the current platform` | Unsupported platform or Python version; see [Prerequisites](#1-prerequisites). |
+| `Set CHAINSTACK_ENDPOINT in .env ...` or `KeyError: 'CHAINSTACK_ENDPOINT'` | `.env` still has the placeholder, or the script ran without `--env-file .env`. |
+| `HTTP 401 from https://.../***` | Wrong or rotated auth token in `.env`. |
+| `All servers failed for request: ...` | The node didn't respond in 30 seconds or returned an error. Run again; for older blocks, see [Limits](#limits). |
 
 ## Learn more
 
 - [Colibri on GitHub](https://github.com/corpus-core/colibri-stateless) and [its documentation](https://corpus-core.gitbook.io/specification-colibri-stateless)
-- [Merkle proofs and `eth_getProof`](https://docs.chainstack.com/docs/deep-dive-into-merkle-proofs-and-eth-getproof-ethereum-rpc-method)
-- [Beacon Chain API reference](https://docs.chainstack.com/reference/beacon-chain)
+- [Merkle proofs and `eth_getProof`](https://docs.chainstack.com/docs/deep-dive-into-merkle-proofs-and-eth-getproof-ethereum-rpc-method?utm_source=github&utm_medium=referral&utm_campaign=colibri-chainstack-tutorial)
+- [Beacon Chain API reference](https://docs.chainstack.com/reference/beacon-chain?utm_source=github&utm_medium=referral&utm_campaign=colibri-chainstack-tutorial)
 
 ## License
 
-MIT. Colibri itself is a separate project by Corpus Core, with its own licenses.
+[MIT](LICENSE). Colibri is a separate project by Corpus Core, with its own licenses.
