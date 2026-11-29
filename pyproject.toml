@@ -6,8 +6,8 @@ readme = "README.md"
 license = "MIT"
 requires-python = ">=3.12"
 dependencies = [
-    # Pinned: Colibri ships a new release every few weeks. The scripts were tested with 3.1.1.
-    "colibri-stateless==3.1.1",
+    # Pinned: Colibri ships a new release every few weeks. The scripts were tested with 3.2.1.
+    "colibri-stateless==3.2.1",
     # catch_a_lie.py and lie_lab.py run a small local web proxy with aiohttp.
     "aiohttp>=3.9",
 ]
