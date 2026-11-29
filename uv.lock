@@ -180,7 +180,7 @@ wheels = [
 ]
 
 [[package]]
-name = "colibri-chainstack-tutorial"
+name = "colibri-chainstack-examples"
 version = "0.1.0"
 source = { virtual = "." }
 dependencies = [
