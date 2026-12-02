@@ -93,16 +93,6 @@ For a long-running service, use `HYBRID`. Colibri checks the committee's signatu
 - **Old state is out of reach.** Colibri times out after 30 seconds, and Global Nodes serve `eth_getProof` only for [recent blocks](https://docs.chainstack.com/docs/limits?utm_source=github&utm_medium=referral&utm_campaign=colibri-chainstack-examples#evm-eth_getproof-history-limits), in any mode.
 - **Not supported:** the `safe` block tag, filters (`eth_newFilter`; poll `eth_getLogs` instead), and L2s on standard RPC endpoints.
 
-## Troubleshooting
-
-| Error | Fix |
-|---|---|
-| `doesn't have a source distribution or wheel for the current platform` | Use a supported platform; see [Run it](#run-it). |
-| `Set CHAINSTACK_ENDPOINT in .env` or `KeyError: 'CHAINSTACK_ENDPOINT'` | Put your endpoint in `.env` and run with `--env-file .env`. |
-| `All servers failed for request` | Your node, or Corpus Core's prover in `HYBRID`, didn't answer within 30 seconds or returned an error. Run again. |
-| `Failed to handle light client updates` | Delete the saved sync state, `colibri_states` in your system temp folder or the folder in `C4_STATES_DIR`, and run again. |
-| `node error` in a `tamper.py` verdict | The node didn't answer, so there was nothing to check. Run the case again. |
-
 ## License
 
 [MIT](LICENSE). Colibri is a separate MIT-licensed project by Corpus Core.
