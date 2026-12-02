@@ -6,3 +6,6 @@ __pycache__/
 .env
 .env.*
 !.env.example
+
+# Proof files written by src/proofs.py.
+proofs/
