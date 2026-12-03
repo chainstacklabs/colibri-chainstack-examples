@@ -16,7 +16,10 @@
 
 Check what your Chainstack node tells your app before the app acts on it. [Colibri](https://github.com/corpus-core/colibri-stateless), a light client by Corpus Core, verifies balances, contract calls, transactions, receipts and events: it gets a Merkle proof for each response and checks it against a block header signed by Ethereum's validators. A forged response fails the check.
 
-This repo runs Colibri against an Ethereum Mainnet [Global Node](https://docs.chainstack.com/docs/global-elastic-node?utm_source=github&utm_medium=referral&utm_campaign=colibri-chainstack-examples) and shows what it catches, what it misses, and what it costs. The examples are Python, tested on Dec 2, 2026 with `colibri-stateless` 3.2.1, and not audited.
+This repo runs Colibri against an Ethereum Mainnet [Global Node](https://docs.chainstack.com/docs/global-elastic-node?utm_source=github&utm_medium=referral&utm_campaign=colibri-chainstack-examples) and shows what it catches, what it misses, and what it costs.
+
+> **Also by Chainstack** — if you run your own Ethereum node:
+> - [**self-hosted-erpc-hybrid**](https://github.com/chainstacklabs/self-hosted-erpc-hybrid) — serve recent traffic from your node and route archive, `trace_*` and `debug_*` calls to a Chainstack archive node, behind one eRPC endpoint.
 
 ## What it catches
 
@@ -92,10 +95,6 @@ For a long-running service, use `HYBRID`. The prover is Corpus Core's public ser
 - **Verified isn't final.** A verified block can still be dropped in a reorg. Credit deposits at `finalized` or a fixed depth behind the head, not at `latest`.
 - **Never use `PROXY` mode with a Chainstack node.** It sends your endpoint, token included, to Corpus Core's prover.
 - **Old state is out of reach.** Global Nodes serve `eth_getProof` only for [recent blocks](https://docs.chainstack.com/docs/limits?utm_source=github&utm_medium=referral&utm_campaign=colibri-chainstack-examples#evm-eth_getproof-history-limits), so balances and contract calls far behind the head can't be verified in any mode.
-
-## See also
-
-- [self-hosted-erpc-hybrid](https://github.com/chainstacklabs/self-hosted-erpc-hybrid): run your own full node for recent traffic and route archive, `trace_*` and `debug_*` calls to a Chainstack archive node, behind one eRPC endpoint.
 
 ## License
 
