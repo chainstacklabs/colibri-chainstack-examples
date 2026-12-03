@@ -19,7 +19,7 @@ Check what your Chainstack node tells your app before the app acts on it. [Colib
 It's for people who write code that reads Ethereum: trading bots, backends, deposit watchers. It isn't a wallet or an app. Typical uses:
 
 - **A bot reads a price or pool reserves before it trades.** `contracts.py` reads a Chainlink price and Uniswap reserves, verified.
-- **A service credits deposits from events.** `verify.py` reads a verified, complete list of transfers.
+- **A service credits deposits from events.** `watch.py` credits transfers to an address from finalized blocks, and stops when a check fails.
 - **An app shows a balance.** `verify.py` reads a verified balance.
 
 This repo runs Colibri against an Ethereum Mainnet [Global Node](https://docs.chainstack.com/docs/global-elastic-node?utm_source=github&utm_medium=referral&utm_campaign=colibri-chainstack-examples) and shows what it catches, what it misses, and what it costs.
@@ -74,19 +74,42 @@ cp .env.example .env   # paste your node's HTTPS endpoint as CHAINSTACK_ENDPOINT
 uv run --env-file .env python src/verify.py
 ```
 
+It prints the block it read and two verified results:
+
+```text
+Block 26551216
+Verified balance of 0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045: 5.8016 ETH
+Verified WETH transfers: 43
+```
+
 To check your own address, add it at the end: `uv run --env-file .env python src/verify.py 0xYourAddress`.
 
 The first run takes 5–15 seconds to sync; later runs reuse the saved sync state. If a later run fails with `Failed to handle light client updates`, delete the `colibri_states` folder in your system temp directory, or set `C4_STATES_DIR` to an empty folder, and run again.
 
-| Script | What you learn |
-|---|---|
-| [`verify.py`](src/verify.py) | A verified balance and a verified, complete list of one block's WETH transfers. |
-| [`tamper.py`](src/tamper.py) | The table above, live against your node. |
-| [`contracts.py`](src/contracts.py) | `eth_call` is verified too: a Chainlink price, Uniswap reserves, an ENS lookup, a USDC balance, a decoded revert reason, and a simulated transaction with gas, logs and state changes. |
-| [`modes.py`](src/modes.py) | Time and requests per verified call in each mode, in parallel, and from a saved sync state. Takes about 90 seconds and calls Corpus Core's prover. |
-| [`proofs.py`](src/proofs.py) | Proofs as files: prove on a backend that has the node, verify in a client that has no execution-layer endpoint, and watch a tampered proof fail. Verify within the same sync committee period. |
+| Script | What you learn | Time | Requests to your node |
+|---|---|---|---|
+| [`verify.py`](src/verify.py) | A verified balance and a verified, complete list of one block's WETH transfers. | 15 s | 13 |
+| [`tamper.py`](src/tamper.py) | The table above, live against your node. | 20 s | 55 |
+| [`contracts.py`](src/contracts.py) | `eth_call` is verified too: a Chainlink price, Uniswap reserves, an ENS lookup, a USDC balance, a decoded revert reason, and a simulated transaction with gas, logs and state changes. | 35 s | 56 |
+| [`watch.py`](src/watch.py) | A deposit watcher: USDC transfers to one address, read from finalized blocks with a complete, verified list, credited once, and stopped with an alert when a check fails. Pass your own address, and `follow` to keep it running. | 45 s | 54 |
+| [`modes.py`](src/modes.py) | Time and requests per verified call in each mode, in parallel, and from a saved sync state. Also calls Corpus Core's prover. | 90 s | 97 |
+| [`proofs.py`](src/proofs.py) | Proofs as files: prove on a backend that has the node, verify in a client that has no execution-layer endpoint, and watch a tampered proof fail. Verify within the same sync committee period. | 15 s | 18 |
 
-`verify.py`, `contracts.py` and `tamper.py` run in `LOCAL` mode, so after the first checkpoint every request goes to your node.
+Time and requests are from one run of each script on an empty sync state; yours will differ by a few. `tamper.py` ends with this summary:
+
+```text
+Summary
+   case                      plain client    Colibri
+   fake-balance              fooled          true value
+   forged-proof              fooled          caught
+   flipped-receipt           fooled          caught
+   inflated-transfer         fooled          caught
+   hidden-log                fooled          FOOLED
+   hidden-log-completeness   fooled          true value
+   hidden-log-everywhere     fooled          caught
+```
+
+`verify.py`, `contracts.py`, `watch.py` and `tamper.py` run in `LOCAL` mode, so after the first checkpoint every request goes to your node.
 
 ## Pick a mode
 
