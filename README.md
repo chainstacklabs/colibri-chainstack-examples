@@ -47,7 +47,7 @@ Block headers are signed by a sync committee of 512 validators that rotates abou
 
 You need:
 
-- An Ethereum Mainnet node on Chainstack. A Global Node serves the Beacon Chain API that Colibri needs on the same URL; [sign up for free](https://console.chainstack.com/sign-up?utm_source=github&utm_medium=referral&utm_campaign=colibri-chainstack-examples).
+- An Ethereum Mainnet node on Chainstack. Colibri also needs the node's Beacon Chain endpoint: if your node shows a separate Beacon endpoint, set it as `CHAINSTACK_BEACON_ENDPOINT` in `.env`. [Sign up for free](https://console.chainstack.com/sign-up?utm_source=github&utm_medium=referral&utm_campaign=colibri-chainstack-examples).
 - [uv](https://docs.astral.sh/uv/getting-started/installation/). It installs Python 3.12 for you.
 - Linux x86_64, macOS 26+ or Windows x86_64. Colibri has no wheels for Linux arm64 (including Docker on Apple Silicon and AWS Graviton), Alpine or Python 3.13.
 
@@ -59,7 +59,7 @@ cp .env.example .env   # paste your node's HTTPS endpoint as CHAINSTACK_ENDPOINT
 uv run --env-file .env python src/verify.py
 ```
 
-The first run takes 5–15 seconds to sync; later runs reuse the saved sync state. If a run a day or more later fails with `Failed to handle light client updates`, the saved state is from an earlier period, which `LOCAL` mode can't cross on a Global Node. Delete the `colibri_states` folder in your system temp directory, or set `C4_STATES_DIR` to an empty folder.
+The first run takes 5–15 seconds to sync; later runs reuse the saved sync state. If a later run fails with `Failed to handle light client updates`, delete the `colibri_states` folder in your system temp directory, or set `C4_STATES_DIR` to an empty folder, and run again.
 
 | Script | What you learn |
 |---|---|
@@ -82,7 +82,7 @@ Colibri has to follow each sync committee rotation, and the mode decides where i
 | Verified `eth_call` | about 2 s | about 5 s |
 | Blocks, receipts and logs from earlier periods | yes | no |
 | If Corpus Core's prover is down | verified reads stop | not affected |
-| Long-running process | yes | expected to fail at the next period change on a Global Node, as a saved state does; restart from an empty sync state |
+| Long-running process | yes | use `HYBRID`; `LOCAL` suits short runs from a fresh sync state |
 
 A plain, unverified call takes a fraction of a second and 1 request. Chainstack bills each request to your node like any other: 1 [request unit](https://docs.chainstack.com/docs/request-units?utm_source=github&utm_medium=referral&utm_campaign=colibri-chainstack-examples) for a recent block. A verified event list costs about 4 requests per block in `LOCAL`.
 
@@ -94,7 +94,7 @@ For a long-running service, use `HYBRID`. The prover is Corpus Core's public ser
 - **A failed check means "not verified".** Colibri raises the same error for a rejected proof and for a server that didn't answer. Don't fall back to the unverified answer.
 - **Verified isn't final.** A verified block can still be dropped in a reorg. Credit deposits at `finalized` or a fixed depth behind the head, not at `latest`.
 - **Never use `PROXY` mode with a Chainstack node.** It sends your endpoint, token included, to Corpus Core's prover.
-- **Old state is out of reach.** Global Nodes serve `eth_getProof` only for [recent blocks](https://docs.chainstack.com/docs/limits?utm_source=github&utm_medium=referral&utm_campaign=colibri-chainstack-examples#evm-eth_getproof-history-limits), so balances and contract calls far behind the head can't be verified in any mode.
+- **Old state is out of reach.** Global Nodes serve `eth_getProof` only for [recent blocks](https://docs.chainstack.com/docs/limits?utm_source=github&utm_medium=referral&utm_campaign=colibri-chainstack-examples#evm-eth_getproof-history-limits): about the last 127 blocks on the Developer plan and the last 10,000 on paid plans. Balances and contract calls further back can't be verified in any mode.
 
 ## License
 
