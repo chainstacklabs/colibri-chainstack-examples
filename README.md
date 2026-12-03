@@ -16,6 +16,12 @@
 
 Check what your Chainstack node tells your app before the app acts on it. [Colibri](https://github.com/corpus-core/colibri-stateless), a light client by Corpus Core, verifies balances, contract calls, transactions, receipts and events: it gets a Merkle proof for each response and checks it against a block header signed by Ethereum's validators. A forged response fails the check.
 
+It's for people who write code that reads Ethereum: trading bots, backends, deposit watchers. It isn't a wallet or an app. Typical uses:
+
+- **A bot reads a price or pool reserves before it trades.** `contracts.py` reads a Chainlink price and Uniswap reserves, verified.
+- **A service credits deposits from events.** `verify.py` reads a verified, complete list of transfers.
+- **An app shows a balance.** `verify.py` reads a verified balance.
+
 This repo runs Colibri against an Ethereum Mainnet [Global Node](https://docs.chainstack.com/docs/global-elastic-node?utm_source=github&utm_medium=referral&utm_campaign=colibri-chainstack-examples) and shows what it catches, what it misses, and what it costs.
 
 > **Also by Chainstack** — if you run your own Ethereum node:
@@ -23,9 +29,9 @@ This repo runs Colibri against an Ethereum Mainnet [Global Node](https://docs.ch
 
 ## What it catches
 
-`tamper.py` puts a proxy between Colibri and your node and edits the node's responses. It runs all seven cases, or one if you pass its name:
+`tamper.py` puts a proxy between Colibri and your node and edits the node's responses. The proxy runs on your machine and your node stays honest: it stands in for anything that could change a response on its way to your app, such as a compromised provider, a hijacked connection or a bug. It runs all seven cases, or one if you pass its name:
 
-| Case | The node… | Plain JSON-RPC client | Colibri |
+| Case | The proxy… | Plain JSON-RPC client | Colibri |
 |---|---|---|---|
 | `fake-balance` | adds 1,000 ETH to a balance | fooled | returns the true balance from the proof; no error, so nothing to alert on |
 | `forged-proof` | forges the balance inside the proof too | fooled | rejects it |
@@ -43,6 +49,15 @@ Some things stay out of reach. Gas estimates, gas prices and sent transactions (
 
 Block headers are signed by a sync committee of 512 validators that rotates about every 27 hours (a sync committee period). Colibri checks those signatures itself, so you trust the committee rather than your node. The chain of committees starts from a checkpoint that Colibri fetches from public checkpointz servers on its first sync; [AGENTS.md](AGENTS.md#limits) shows how to pin your own. In `HYBRID` mode, you also depend on Corpus Core's prover to deliver headers: it can stop your verified reads, but it can't make Colibri accept a false one.
 
+## Terms
+
+- **Merkle proof**: a short chain of hashes that ties one value, such as a balance, to a root hash in a block header. Change the value and the hashes no longer match.
+- **Beacon Chain endpoint**: the consensus-layer API of your node. Colibri reads signed block headers from it; balances, calls and receipts come from the usual HTTPS (execution-layer) endpoint.
+- **Sync committee**: 512 validators that sign every block header for about 27 hours, then rotate.
+- **Checkpoint**: a recent block that Colibri starts from and trusts without proof. Checkpointz servers are public services that publish one.
+- **Prover**: a server that builds proofs for Colibri. Corpus Core runs a public one; in `LOCAL` mode Colibri builds proofs itself from your node.
+- **Reorg, `finalized`**: the newest blocks can still be replaced (a reorg). A `finalized` block, about 13 minutes old, can't.
+
 ## Run it
 
 You need:
@@ -58,6 +73,8 @@ uv sync
 cp .env.example .env   # paste your node's HTTPS endpoint as CHAINSTACK_ENDPOINT
 uv run --env-file .env python src/verify.py
 ```
+
+To check your own address, add it at the end: `uv run --env-file .env python src/verify.py 0xYourAddress`.
 
 The first run takes 5–15 seconds to sync; later runs reuse the saved sync state. If a later run fails with `Failed to handle light client updates`, delete the `colibri_states` folder in your system temp directory, or set `C4_STATES_DIR` to an empty folder, and run again.
 
@@ -85,6 +102,8 @@ Colibri has to follow each sync committee rotation, and the mode decides where i
 | Long-running process | yes | use `HYBRID`; `LOCAL` suits short runs from a fresh sync state |
 
 A plain, unverified call takes a fraction of a second and 1 request. Chainstack bills each request to your node like any other: 1 [request unit](https://docs.chainstack.com/docs/request-units?utm_source=github&utm_medium=referral&utm_campaign=colibri-chainstack-examples) for a recent block. A verified event list costs about 4 requests per block in `LOCAL`.
+
+If you trade: a verified read is 0.9–5 seconds, so use it for checks before a trade, settlement and monitoring, not on a path where milliseconds matter. Gas prices, gas estimates and sending a transaction aren't verified, so Colibri doesn't protect how your order reaches the chain.
 
 For a long-running service, use `HYBRID`. The prover is Corpus Core's public service; check its availability terms with them. Use `LOCAL` when your node must be the only data source. `LIGHT_CLIENT` behaves like `HYBRID` for reads.
 

@@ -27,10 +27,10 @@ from aiohttp import web
 from colibri import Colibri, ColibriError
 from colibri.types import ProverMode
 
-ENDPOINT = os.environ["CHAINSTACK_ENDPOINT"].rstrip("/")
+ENDPOINT = os.environ.get("CHAINSTACK_ENDPOINT", "").rstrip("/")
 BEACON = (os.environ.get("CHAINSTACK_BEACON_ENDPOINT") or ENDPOINT).rstrip("/")
 if not ENDPOINT.startswith("https://"):
-    sys.exit("Set CHAINSTACK_ENDPOINT in .env to your node's HTTPS endpoint.")
+    sys.exit("CHAINSTACK_ENDPOINT is missing or isn't an HTTPS URL. Paste your node's HTTPS endpoint into .env and run with: uv run --env-file .env python src/tamper.py")
 
 # Colibri prints the full endpoint URL when a request fails. Redact the auth token
 # (the URL path) and any basic-auth password from everything Colibri prints.
@@ -238,7 +238,11 @@ async def plain_call(session: aiohttp.ClientSession, url: str, method: str, para
         if response.status != 200:
             # No URL in the message: it holds the token.
             raise SystemExit(f"{method}: the node responded with HTTP {response.status}")
-        return (await response.json(content_type=None))["result"]
+        reply = await response.json(content_type=None)
+        if not isinstance(reply, dict) or "result" not in reply:
+            error = reply.get("error") if isinstance(reply, dict) else reply
+            raise SystemExit(f"{method}: the node returned an error: {redact(str(error))}")
+        return reply["result"]
 
 
 def describe(result: Any) -> str:
@@ -269,20 +273,25 @@ async def main() -> None:
         await web.SockSite(runner, sock).start()
         proxy_url = f"http://127.0.0.1:{sock.getsockname()[1]}"
 
+        def weth_transfers(block: str) -> dict:
+            return {"address": WETH, "topics": [TRANSFER], "fromBlock": block, "toBlock": block}
+
         # A fixed block a few blocks behind the head, so the node, the plain client and Colibri all read
-        # the same block. It needs a transaction for the receipt case; a rare empty block is skipped.
+        # the same block. The log cases edit or hide the first WETH transfer, so the block needs at least
+        # two of them and a first amount above zero; otherwise the edit would change nothing and the case
+        # would look like a pass.
         head = int(await plain_call(session, ENDPOINT, "eth_blockNumber", []), 16)
         for number in range(head - 5, head - 25, -1):
-            transactions = (await plain_call(session, ENDPOINT, "eth_getBlockByNumber", [hex(number), False]))["transactions"]
-            if transactions:
+            transfers = await plain_call(session, ENDPOINT, "eth_getLogs", [weth_transfers(hex(number))])
+            if len(transfers) >= 2 and int(transfers[0]["data"], 16):
                 break
         else:
-            sys.exit("No transactions in the last 25 blocks.")
-        block, first_tx = hex(number), transactions[0]
+            sys.exit("No block with two WETH transfers among 20 recent blocks. Run again.")
+        block, first_tx = hex(number), transfers[0]["transactionHash"]
         questions = {
             "balance": ("eth_getBalance", [WALLET, block]),
             "receipt": ("eth_getTransactionReceipt", [first_tx]),
-            "logs": ("eth_getLogs", [{"address": WETH, "topics": [TRANSFER], "fromBlock": block, "toBlock": block}]),
+            "logs": ("eth_getLogs", [weth_transfers(block)]),
         }
         print(f"Block {number}. Colibri runs in local mode: every proof comes from your node, through the proxy.")
 

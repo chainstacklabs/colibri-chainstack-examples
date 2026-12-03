@@ -24,10 +24,10 @@ import colibri.client
 from colibri import Colibri, ColibriError, MemoryStorage
 from colibri.types import ProverMode
 
-ENDPOINT = os.environ["CHAINSTACK_ENDPOINT"]
+ENDPOINT = os.environ.get("CHAINSTACK_ENDPOINT", "")
 BEACON = os.environ.get("CHAINSTACK_BEACON_ENDPOINT") or ENDPOINT
 if not ENDPOINT.startswith("https://"):
-    sys.exit("Set CHAINSTACK_ENDPOINT in .env to your node's HTTPS endpoint.")
+    sys.exit("CHAINSTACK_ENDPOINT is missing or isn't an HTTPS URL. Paste your node's HTTPS endpoint into .env and run with: uv run --env-file .env python src/proofs.py")
 
 # Colibri prints the full endpoint URL when a request fails. Redact the auth token
 # (the URL path) and any basic-auth password from everything Colibri prints.
