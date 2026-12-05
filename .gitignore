@@ -1,0 +1,11 @@
+__pycache__/
+*.py[oc]
+.venv/
+
+# Your endpoints hold your auth token. Keep them out of git.
+.env
+.env.*
+!.env.example
+
+# Proof files written by src/proofs.py.
+proofs/
