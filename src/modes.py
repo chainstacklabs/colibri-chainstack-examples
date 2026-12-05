@@ -84,7 +84,7 @@ async def timed(label: str, coro) -> None:
     try:
         await coro
         servers = ", ".join(f"{host} {count}" for host, count in REQUESTS.most_common()) or "no requests"
-    except ColibriError as error:  # a node hiccup fails one row, not the whole comparison
+    except ColibriError as error:  # a server that doesn't answer fails one row, not the whole comparison
         servers = f"failed: {str(error).splitlines()[0]}"
     print(f"   {label:30s} {time.perf_counter() - start:5.1f}s   {servers}")
 

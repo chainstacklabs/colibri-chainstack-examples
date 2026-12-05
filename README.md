@@ -24,6 +24,8 @@ It's for people who write code that reads Ethereum: trading bots, backends, depo
 
 This repo runs Colibri against an Ethereum Mainnet [Global Node](https://docs.chainstack.com/docs/global-elastic-node?utm_source=github&utm_medium=referral&utm_campaign=colibri-chainstack-examples) and shows what it catches, what it misses, and what it costs.
 
+**Other networks.** Colibri also supports Sepolia, Gnosis and Chiado, and verifies them the same way as Ethereum Mainnet: from your node and its Beacon Chain endpoint. For L2s (Arbitrum, Base, Optimism, Unichain, Zora, Ink), Colibri checks the sequencer's signature on each block instead. Its prover collects those signed blocks from the sequencer's feed or peer-to-peer network; standard JSON-RPC methods don't return the signature, so L2s run in `REMOTE` mode through Corpus Core's prover. The scripts in this repo use Ethereum Mainnet.
+
 > **Also by Chainstack** — if you run your own Ethereum node:
 > - [**self-hosted-erpc-hybrid**](https://github.com/chainstacklabs/self-hosted-erpc-hybrid) — serve recent traffic from your node and route archive, `trace_*` and `debug_*` calls to a Chainstack archive node, behind one eRPC endpoint.
 
@@ -43,7 +45,7 @@ This repo runs Colibri against an Ethereum Mainnet [Global Node](https://docs.ch
 
 By default, Colibri proves that each returned log is real, not that the list is complete. With `logs_completeness=True`, it builds the list from the block's receipts instead, for about the same number of requests. Turn it on wherever a missing event matters, such as a deposit watcher.
 
-Some things stay out of reach. Gas estimates, gas prices and sent transactions (`eth_estimateGas`, `eth_gasPrice`, `eth_feeHistory`, `eth_sendRawTransaction`) pass through unchecked. The `safe` block tag, filters (`eth_newFilter`; poll `eth_getLogs` instead) and L2s on standard RPC endpoints aren't supported.
+Some things stay out of reach. Gas estimates, gas prices and sent transactions (`eth_estimateGas`, `eth_gasPrice`, `eth_feeHistory`, `eth_sendRawTransaction`) pass through unchecked. The `safe` block tag and filters (`eth_newFilter`; poll `eth_getLogs` instead) aren't supported.
 
 ## What you trust instead
 
@@ -84,7 +86,7 @@ Verified WETH transfers: 43
 
 To check your own address, add it at the end: `uv run --env-file .env python src/verify.py 0xYourAddress`.
 
-The first run takes 5–15 seconds to sync; later runs reuse the saved sync state. If a later run fails with `Failed to handle light client updates`, delete the `colibri_states` folder in your system temp directory, or set `C4_STATES_DIR` to an empty folder, and run again.
+The first run takes 5–15 seconds to sync; later runs reuse the saved sync state. If a run fails with a sync error, such as `Failed to handle light client updates`, delete the `colibri_states` folder in your system temp directory, or set `C4_STATES_DIR` to an empty folder, and run again.
 
 | Script | What you learn | Time | Requests to your node |
 |---|---|---|---|
@@ -122,7 +124,6 @@ Colibri has to follow each sync committee rotation, and the mode decides where i
 | Verified `eth_call` | about 2 s | about 5 s |
 | Blocks, receipts and logs from earlier periods | yes | no |
 | If Corpus Core's prover is down | verified reads stop | not affected |
-| Long-running process | yes | use `HYBRID`; `LOCAL` suits short runs from a fresh sync state |
 
 A plain, unverified call takes a fraction of a second and 1 request. Chainstack bills each request to your node like any other: 1 [request unit](https://docs.chainstack.com/docs/request-units?utm_source=github&utm_medium=referral&utm_campaign=colibri-chainstack-examples) for a recent block. A verified event list costs about 4 requests per block in `LOCAL`.
 
@@ -136,7 +137,7 @@ For a long-running service, use `HYBRID`. The prover is Corpus Core's public ser
 - **A failed check means "not verified".** Colibri raises the same error for a rejected proof and for a server that didn't answer. Don't fall back to the unverified answer.
 - **Verified isn't final.** A verified block can still be dropped in a reorg. Credit deposits at `finalized` or a fixed depth behind the head, not at `latest`.
 - **Never use `PROXY` mode with a Chainstack node.** It sends your endpoint, token included, to Corpus Core's prover.
-- **Old state is out of reach.** Global Nodes serve `eth_getProof` only for [recent blocks](https://docs.chainstack.com/docs/limits?utm_source=github&utm_medium=referral&utm_campaign=colibri-chainstack-examples#evm-eth_getproof-history-limits): about the last 127 blocks on the Developer plan and the last 10,000 on paid plans. Balances and contract calls further back can't be verified in any mode.
+- **Old state is out of reach.** Global Nodes serve `eth_getProof` only for [recent blocks](https://docs.chainstack.com/docs/limits?utm_source=github&utm_medium=referral&utm_campaign=colibri-chainstack-examples#evm-eth_getproof-history-limits), depending on your plan. Balances and contract calls further back can't be verified in any mode.
 
 ## License
 

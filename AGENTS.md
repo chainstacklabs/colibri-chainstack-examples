@@ -18,7 +18,7 @@ Use this file when you add Colibri verification to an app, or change this repo. 
 3. **Point Colibri at the user's node.** Always set `eth_rpcs`; left out, Colibri uses Corpus Core's and public endpoints. For `LOCAL`, also set `beacon_apis` and `provers=[]`: while any prover is configured, every Beacon Chain request goes to the prover, not to `beacon_apis`. Use the node's Beacon Chain endpoint for `beacon_apis`: some nodes serve it on the HTTPS endpoint, others list a separate `beacon_endpoint` (shown in the console and in the Platform API node details). The scripts read an optional `CHAINSTACK_BEACON_ENDPOINT` for that case.
 4. **Set `logs_completeness=True`** when the app needs every event, not only real ones (deposits, transfers, audits). Without it, a node can drop a log from `eth_getLogs` and Colibri won't notice. With it, Colibri skips `eth_getLogs` and rebuilds the list from each block's receipts, for about the same cost: ~4 requests per block in `LOCAL` (41 for a 10-block range, 42 without completeness), however many logs match. Tested with single-address filters: one topic, and three topics with a wildcard (`[Transfer, null, to]`), which returned the same 11 logs over 10 blocks as a plain `eth_getLogs`.
 5. **Treat any `ColibriError` as "not verified".** Never fall back to the unverified answer.
-6. **Don't credit on `latest`.** A verified block can still be reorged out. For deposits, read at `finalized` or a fixed depth behind the head, within the node's `eth_getProof` window (balances at head-100 worked; head-1000 timed out).
+6. **Don't credit on `latest`.** A verified block can still be reorged out. For deposits, read at `finalized` or a fixed depth behind the head, within the node's [`eth_getProof` window](https://docs.chainstack.com/docs/limits?utm_source=github&utm_medium=referral&utm_campaign=colibri-chainstack-examples#evm-eth_getproof-history-limits).
 
 ## Client settings
 
@@ -46,7 +46,7 @@ Colibri(
 | Mode | Use when | Cost and dependencies |
 |---|---|---|
 | `HYBRID` | Long-running services; blocks, receipts and logs from before the current sync committee period (~27 h). | Balance 0.9 s (1 request to the node), `eth_call` ~2 s. Every Beacon Chain request goes to Corpus Core's prover, so its outage stops verified reads; `beacon_apis` is not a fallback. Colibri still checks the sync committee's signatures on every header. In our runs, balance and `eth_call` requests went only to the node. |
-| `LOCAL` | The node must be the only data source. | Balance 3–5 s (3–5 sequential requests), `eth_call` ~5 s. Needs SSZ light-client updates from the beacon endpoint to move to a new sync committee period (see "Known bugs"). |
+| `LOCAL` | The node must be the only data source. | Balance 3–5 s (3–5 sequential requests), `eth_call` ~5 s. |
 | `LIGHT_CLIENT` | Same as `HYBRID` for `rpc()`. | |
 
 `await client.start_light_client()` (any mode; it's async) calls `eth_getBlockHeader("latest")` every 12 s, so calls on a new block don't wait for the header. It swallows its own errors, so a failing poller is silent; your calls still report failures. Stop it with `client.stop_light_client()`.
@@ -76,7 +76,7 @@ Account state (`eth_getBalance`, `eth_call`, storage) is limited by the node's `
 ## Known bugs and workarounds (3.2.1)
 
 - `eth_call` on `"latest"` fails with `cannot verify freshness of latest block without block context` until the client has synced through another call. Call `eth_blockNumber` first.
-- **`LOCAL` mode needs SSZ light-client updates to move to a new sync committee period.** Colibri reads `/eth/v1/beacon/light_client/updates` only as SSZ; when it can't, it fails with `invalid length causes overflow or exceeds bounds!` / `Failed to handle light client updates`, typically with a saved sync state from an earlier period. Reset the sync state (empty `C4_STATES_DIR`) and retry. For long-running processes use `HYBRID`, which gets these updates from the prover.
+- A sync error such as `invalid length causes overflow or exceeds bounds!` or `Failed to handle light client updates`, typically with a saved sync state: reset the sync state (empty `C4_STATES_DIR`) and retry. Use `HYBRID` for long-running processes.
 - `colibri_simulateTransaction` adds an EIP-7708 ETH-transfer log from `0xff…fe` that Ethereum Mainnet doesn't emit yet; ignore it when comparing with real receipts. Its gas used matches the node's trace. Its logs are decoded only for contracts Colibri knows; for others, use `log["raw"]`.
 
 ## Proofs
@@ -89,7 +89,7 @@ Account state (`eth_getBalance`, `eth_call`, storage) is limited by the node's `
 
 ## Limits
 
-- L2s (Base, Optimism, Unichain, Zora, Ink, Arbitrum) are verified through a sequencer pre-confirmation feed (`/preconf`, `arb_preconf`) that standard RPC endpoints don't serve, so Colibri verifies them only through Corpus Core's prover (`REMOTE`); a standard L2 RPC node can't be the data source.
+- Networks (3.2.1 defaults): Ethereum Mainnet `1`, Sepolia `11155111`, Gnosis `100` and Chiado `10200` are verified like Mainnet, from an execution endpoint plus a Beacon Chain endpoint, in `LOCAL` or `HYBRID`. L2s (Arbitrum `42161`, Base `8453`, Optimism `10`, Unichain `130`, Zora `7777777`, Ink `57073`) are verified from the sequencer's signature on each block. Colibri's prover collects the signed blocks from the sequencer's feed (Arbitrum) or peer-to-peer network (OP Stack); standard JSON-RPC methods don't return the signature, so L2s run in `REMOTE` mode through Corpus Core's prover. The scripts set `chain_id=1`.
 - Trust root: the starting checkpoint comes from public checkpointz servers, then the node. To pin it, pass `trusted_checkpoint` (a recent `0x` beacon block root from a source you trust) with `checkpointz=[]`, on an empty sync state. Don't set `checkpointz=[]` without a pin: the node being checked would pick the checkpoint.
 - Colibri wheels: Python 3.12 and 3.14 on Linux x86_64, macOS 26+ and Windows x86_64. None for Linux arm64, Alpine or Python 3.13.
 - Billing: each request to the node is 1 Chainstack request unit for a recent block, 2 for an archive block.
