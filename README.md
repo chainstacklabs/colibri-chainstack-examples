@@ -89,4 +89,4 @@ Block headers are signed by a sync committee of 512 validators that rotates abou
 
 ## License
 
-[MIT](LICENSE). Colibri is a separate MIT-licensed project by Corpus Core.
+[MIT](LICENSE). Colibri is a separate project by Corpus Core. Its client library is MIT-licensed. Its prover server is under [PolyForm Noncommercial](https://github.com/corpus-core/colibri-stateless/blob/main/src/server/LICENSE.POLYFORM) and needs a commercial licence from Corpus Core for commercial use. The scripts here use only the library.
