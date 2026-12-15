@@ -3,7 +3,7 @@ sent to each server. Also shows parallel calls and a warm start from a saved syn
 
     uv run --env-file .env python src/modes.py
 
-Takes about 90 seconds. Each mode runs in its own process: Colibri keeps its sync state per process.
+Takes about 40 seconds. Each mode runs in its own process: Colibri keeps its sync state per process.
 Reads CHAINSTACK_ENDPOINT and, if your node has a separate one, CHAINSTACK_BEACON_ENDPOINT from .env.
 """
 
@@ -68,7 +68,7 @@ ACCOUNTS = [
     "0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2",  # WETH
     "0x00000000219ab540356cBB839Cbe05303d7705Fa",  # beacon deposit contract
     "0xae7ab96520DE3A18E5e111B5EaAb095312D7fE84",  # Lido stETH
-    "0xBE0eB53F46cd790Cd13851d5EFf43D12404d33E8",  # Binance 7
+    "0xBE0eB53F46cd790Cd13851d5EFf43D12404d33E8",  # Binance: Cold Wallet 7
 ]
 
 MODES = {

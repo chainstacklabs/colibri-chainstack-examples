@@ -2,10 +2,6 @@ version = 1
 revision = 5
 requires-python = ">=3.12"
 
-[options]
-exclude-newer = "0001-01-01T00:00:00Z" # This has no effect and is included for backwards compatibility when using relative exclude-newer values.
-exclude-newer-span = "P7D"
-
 [[package]]
 name = "aiohappyeyeballs"
 version = "2.7.1"
@@ -191,24 +187,24 @@ dependencies = [
 [package.metadata]
 requires-dist = [
     { name = "aiohttp", specifier = ">=3.9" },
-    { name = "colibri-stateless", specifier = "==3.2.1" },
+    { name = "colibri-stateless", specifier = "==3.2.4" },
 ]
 
 [[package]]
 name = "colibri-stateless"
-version = "3.2.1"
+version = "3.2.4"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "aiohttp" },
     { name = "typing-extensions" },
 ]
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/24/ea/fe28217446e474355be535884bfdaaffb502faabc9ca27d34d512ed93718/colibri_stateless-3.2.1-cp312-cp312-macosx_26_0_universal2.whl", hash = "sha256:9da8ebbaf7404eb165ab4ebee49f884948d28fcf5ce8e36284b7ca9245f81e5c", size = 634214, upload-time = "2026-11-21T23:55:55.094Z" },
-    { url = "https://files.pythonhosted.org/packages/60/2a/ea3090703a0c14a96792fa21f071f904c988b29be95ee7850a27295da9d7/colibri_stateless-3.2.1-cp312-cp312-manylinux_2_17_x86_64.whl", hash = "sha256:a07b9e96a3ce3fb5d022da4549507d9cdcfafb7098ec63fc7971a66b3a65b3cf", size = 868537, upload-time = "2026-11-21T23:55:56.737Z" },
-    { url = "https://files.pythonhosted.org/packages/70/91/85848123063f6e923da1e50cf36da9de37dc5080faafaea0fda722bc2c94/colibri_stateless-3.2.1-cp312-cp312-win_amd64.whl", hash = "sha256:2007ae9be91bae32d12f4a8bf4002f4a5fa32c136d154c5458cf300c361dbdf4", size = 629544, upload-time = "2026-11-21T23:55:58.502Z" },
-    { url = "https://files.pythonhosted.org/packages/47/85/90c248c526b38ea0bdf981dc32d2f2f1ead9b7dc8e9bac70e832029eb67c/colibri_stateless-3.2.1-cp314-cp314-macosx_26_0_universal2.whl", hash = "sha256:ecbd7c0c2db25ca17db2503c9432a79c590be01149403f87380738174d9bbf58", size = 634538, upload-time = "2026-11-21T23:55:59.965Z" },
-    { url = "https://files.pythonhosted.org/packages/1f/03/c816b0d77186237feb3619910a7453e9cdc66425001e5eab2b8dcf12d48d/colibri_stateless-3.2.1-cp314-cp314-manylinux_2_17_x86_64.whl", hash = "sha256:eeec9916834f60623c0d65301d2c9464f0490aaba4ce787c5df854eabf0c4fb1", size = 868565, upload-time = "2026-11-21T23:56:01.107Z" },
-    { url = "https://files.pythonhosted.org/packages/95/39/62fc2a74f20b82545b3a00122e14406f8ba4ce51f7788d209ea915fdf6b4/colibri_stateless-3.2.1-cp314-cp314-win_amd64.whl", hash = "sha256:2867e36c1429fe8a3c4b36d5d85f4a15ce0ac332461d0980a4c014c52780d26e", size = 646787, upload-time = "2026-11-21T23:56:02.162Z" },
+    { url = "https://files.pythonhosted.org/packages/46/2c/65cd46911f06cacb1484cef94fdd3bfc1683c1307a7b8c284e67ca8c0f2e/colibri_stateless-3.2.4-cp312-cp312-macosx_26_0_universal2.whl", hash = "sha256:26b31940e1cde3f3501ce635c5082f5b899ce0f8cb212611b2645345b792b867", size = 639107, upload-time = "2026-12-09T07:39:57.137Z" },
+    { url = "https://files.pythonhosted.org/packages/7e/87/27cbf74d5993fc678ce61d6186a1276fbc5301bbd5477c8b7882757c8104/colibri_stateless-3.2.4-cp312-cp312-manylinux_2_17_x86_64.whl", hash = "sha256:a6dbf5bb3cb07d50f268bed754288f3e479f351803df9ed8a63fa75921685384", size = 873399, upload-time = "2026-12-09T07:39:58.724Z" },
+    { url = "https://files.pythonhosted.org/packages/e3/d8/f27f25f10d4a77de96be38edfe5c4347820b6a248e0cf946d6a7bf07c5b0/colibri_stateless-3.2.4-cp312-cp312-win_amd64.whl", hash = "sha256:8d91880edc562fe8a67c8d14edc10d1cf8be6bda23997904d0374bf63f1ff02d", size = 634554, upload-time = "2026-12-09T07:39:59.841Z" },
+    { url = "https://files.pythonhosted.org/packages/af/f2/3a5a7abbe61b5c3bd945c181cbeeb8b54e3f1e5219c1103ad2ff5388572a/colibri_stateless-3.2.4-cp314-cp314-macosx_26_0_universal2.whl", hash = "sha256:0da0512d361d9e92d7bba02cab0a526b6d2b814f227e366992583215d8ad0c2f", size = 639398, upload-time = "2026-12-09T07:40:01.054Z" },
+    { url = "https://files.pythonhosted.org/packages/f7/54/e71e08ec86bb10303a75eb1327db6cac53ee1c98c691ae61df6044c0882f/colibri_stateless-3.2.4-cp314-cp314-manylinux_2_17_x86_64.whl", hash = "sha256:78cfa8950e1a98de95e916428355e8a31319713460f6486365e8e410357074dc", size = 873497, upload-time = "2026-12-09T07:40:02.552Z" },
+    { url = "https://files.pythonhosted.org/packages/22/a9/aaffd33fe3354022ebb276eff2d7d215d53aacfbecbd18dddec7927a0b42/colibri_stateless-3.2.4-cp314-cp314-win_amd64.whl", hash = "sha256:820742ee716fdfed7ecb258edd12feb992dbee082817cd621a5b243570630eb0", size = 651458, upload-time = "2026-12-09T07:40:03.922Z" },
 ]
 
 [[package]]

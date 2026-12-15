@@ -36,13 +36,13 @@ cp .env.example .env   # paste your node's endpoints
 uv run --env-file .env python src/verify.py
 ```
 
-The first run syncs in 5–15 seconds; later runs reuse the saved sync state. If a run fails with a sync error, delete the `colibri_states` folder in your system temp directory, or set `C4_STATES_DIR` to an empty folder, and run again.
+The first run syncs from a checkpoint (0.5–15 seconds in our runs); later runs reuse the saved sync state. If a run fails with a sync error, delete the `colibri_states` folder in your system temp directory, or set `C4_STATES_DIR` to an empty folder, and run again.
 
 | Script | What it shows | Requests to your node |
 |---|---|---|
 | [`verify.py`](src/verify.py) | A verified balance and a complete, verified list of one block's WETH transfers. Pass an address to check your own. | 13 |
 | [`tamper.py`](src/tamper.py) | What Colibri catches, live against your node (below). | 55 |
-| [`contracts.py`](src/contracts.py) | Verified `eth_call`: a Chainlink price, Uniswap reserves, ENS, a revert reason and a simulated transaction. | 56 |
+| [`contracts.py`](src/contracts.py) | Verified `eth_call`: a Chainlink price and its age, Uniswap reserves, an ENS name, a revert reason and a simulated transaction. | 65 |
 | [`watch.py`](src/watch.py) | A deposit watcher: USDC transfers from finalized blocks, credited once, stopped with an alert when a check fails. | 54 |
 | [`modes.py`](src/modes.py) | Time and requests per verified call in each mode. | 97 |
 | [`proofs.py`](src/proofs.py) | Proofs as files: prove on a backend that has the node, verify in a client that doesn't. | 18 |
@@ -68,12 +68,12 @@ By default, Colibri proves that each returned log is real, not that the list is 
 | | `HYBRID` | `LOCAL` |
 |---|---|---|
 | Data sources | your node for state, Corpus Core's prover for block headers | your node, plus a public checkpoint server on the first sync |
-| Verified balance | 0.9 s, 1 request | 3–5 s, 3–5 requests |
-| Verified `eth_call` | about 2 s | about 5 s |
+| Verified balance | 0.1 s, 1 request | 0.4–0.5 s, 3–5 requests |
+| Verified `eth_call` | 0.3–0.4 s, 5 requests | 0.6–0.7 s, 7 requests |
 | Blocks, receipts and logs from earlier periods | yes | no |
 | If Corpus Core's prover is down | verified reads stop | not affected |
 
-Use `HYBRID` for a long-running service (check the prover's availability terms with Corpus Core), and `LOCAL` when your node must be the only data source. Each request is billed like any other: 1 [request unit](https://docs.chainstack.com/docs/request-units?utm_source=github&utm_medium=referral&utm_campaign=colibri-chainstack-examples) for a recent block. A verified read takes 0.9–5 seconds: use it before a trade or settlement, not where milliseconds matter.
+Use `HYBRID` for a long-running service (check the prover's availability terms with Corpus Core), and `LOCAL` when your node must be the only data source. Each request is billed like any other: 1 [request unit](https://docs.chainstack.com/docs/request-units?utm_source=github&utm_medium=referral&utm_campaign=colibri-chainstack-examples) for a recent block. Times are from a client where one plain request to the node took about 130 ms. Colibri opens a new connection for each request, and each request in a row adds that time, so a verified read takes several times as long as a plain one. Use it before a trade or settlement, not where milliseconds matter.
 
 ## What you trust instead
 
@@ -81,11 +81,11 @@ Block headers are signed by a sync committee of 512 validators that rotates abou
 
 ## Before production
 
-- **Redact your auth token.** Colibri's Python client prints the full endpoint URL when a request fails ([issue #433](https://github.com/corpus-core/colibri-stateless/issues/433)). Every script here redacts it, and your code must too. If a token reaches a log, [rotate your node credentials](https://docs.chainstack.com/docs/manage-your-node?utm_source=github&utm_medium=referral&utm_campaign=colibri-chainstack-examples#rotate-node-credentials).
+- **Redact your auth token.** Colibri's Python client prints the full endpoint URL when a request fails ([issue #433](https://github.com/corpus-core/colibri-stateless/issues/433): fixed in Colibri's source, not yet in a release as of 3.2.4). Every script here redacts it, and your code must too. If a token reaches a log, [rotate your node credentials](https://docs.chainstack.com/docs/manage-your-node?utm_source=github&utm_medium=referral&utm_campaign=colibri-chainstack-examples#rotate-node-credentials).
 - **A failed check means "not verified".** Colibri raises the same error for a rejected proof and for a server that didn't answer. Never fall back to the unverified answer.
 - **Verified isn't final.** A verified block can still be reorged out. Credit deposits at `finalized` or a fixed depth behind the head.
 - **Never use `PROXY` mode with a Chainstack node.** It sends your endpoint, token included, to Corpus Core's prover.
-- **Old state is out of reach.** Global Nodes serve `eth_getProof` only for [recent blocks](https://docs.chainstack.com/docs/limits?utm_source=github&utm_medium=referral&utm_campaign=colibri-chainstack-examples#evm-eth_getproof-history-limits), depending on your plan, so older balances and contract calls can't be verified.
+- **Old state is out of reach.** Ethereum Mainnet Global Nodes serve `eth_getProof` for the [latest 10,000 blocks](https://docs.chainstack.com/docs/limits?utm_source=github&utm_medium=referral&utm_campaign=colibri-chainstack-examples#evm-eth_getproof-history-limits), and on the Developer plan for blocks less than 127 behind the tip, so older balances and contract calls can't be verified.
 
 ## License
 

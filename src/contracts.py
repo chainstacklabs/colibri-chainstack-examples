@@ -9,6 +9,7 @@ Reads CHAINSTACK_ENDPOINT and, if your node has a separate one, CHAINSTACK_BEACO
 import asyncio
 import os
 import sys
+import time
 from urllib.parse import urlsplit
 
 import colibri.client
@@ -34,14 +35,15 @@ def redacting_print(*args, **kwargs):
 
 colibri.client.print = redacting_print
 
-ENS_REGISTRY = "0x00000000000C2E074eC69A0dFb2997BA6C7d2e1e"
+# ENS Universal Resolver: resolves any name, whether it lives in ENSv2 or in the legacy ENSv1 registry.
+ENS_UNIVERSAL_RESOLVER = "0xeEeEEEeE14D718C2B47D9923Deab1335E144EeEe"
 CHAINLINK_ETH_USD = "0x5f4eC3Df9cbd43714FE2740f5E3616155c5b8419"
 UNISWAP_V2_USDC_WETH = "0xB4e16d0168e52d35CaCD2c6185b44281Ec28C9Dc"
 USDC = "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48"
 WETH = "0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2"
 
 # Function selectors: the first 4 bytes of keccak256 of the function signature.
-RESOLVER = "0x0178b8bf"  # resolver(bytes32)
+RESOLVE = "0x9061b923"  # resolve(bytes,bytes)
 ADDR = "0x3b3b57de"  # addr(bytes32)
 LATEST_ROUND_DATA = "0xfeaf968c"  # latestRoundData()
 GET_RESERVES = "0x0902f1ac"  # getReserves()
@@ -60,6 +62,16 @@ def words(hex_data: str) -> list[int]:
     """ABI-encoded return data as a list of 32-byte integers."""
     data = hex_data.removeprefix("0x")
     return [int(data[i : i + 64], 16) for i in range(0, len(data), 64)]
+
+
+def dynamic(data: bytes) -> str:
+    """A bytes value as an ABI argument: its length, then the bytes padded to 32-byte words."""
+    return len(data).to_bytes(32).hex() + data.hex().ljust(-(-len(data) // 32) * 64, "0")
+
+
+def dns_encode(name: str) -> bytes:
+    """A name in DNS wire format, as the Universal Resolver takes it: each label prefixed with its length."""
+    return b"".join(bytes([len(label)]) + label.encode() for label in name.split(".")) + b"\0"
 
 
 def revert_reason(data: str) -> str:
@@ -102,12 +114,20 @@ async def main() -> None:
         # eth_call runs the contract code locally, on state that Colibri proves with eth_getProof.
         return await client.rpc("eth_call", [{"to": to, "data": data}, block])
 
-    # ENS: the registry names the resolver, the resolver names the address. Two verified calls.
-    node = await namehash(client, "vitalik.eth")
-    resolver = "0x" + (await call(ENS_REGISTRY, RESOLVER + node))[-40:]
-    if int(resolver, 16) == 0:
-        sys.exit("vitalik.eth has no resolver at this block.")
-    wallet = "0x" + (await call(resolver, ADDR + node))[-40:]
+    # ENS: the Universal Resolver finds the name's resolver and calls addr(node) on it, in one verified
+    # call. It returns (bytes result, address resolver). A name resolved offchain reverts with
+    # OffchainLookup (EIP-3668) instead; this example doesn't follow it.
+    name = dns_encode("vitalik.eth")
+    query = bytes.fromhex(ADDR[2:] + await namehash(client, "vitalik.eth"))
+    args = (64).to_bytes(32).hex() + (64 + len(dynamic(name)) // 2).to_bytes(32).hex() + dynamic(name) + dynamic(query)
+    try:
+        resolved = await call(ENS_UNIVERSAL_RESOLVER, RESOLVE + args)
+    except RevertError as error:
+        sys.exit(f"vitalik.eth didn't resolve at this block: {error.data}")
+    result_offset = words(resolved)[0] * 2 + 2  # in hex characters, after "0x"
+    wallet = "0x" + resolved[result_offset + 64 : result_offset + 128][-40:]
+    if len(wallet) != 42 or int(wallet, 16) == 0:
+        sys.exit("vitalik.eth has no address at this block.")
     print(f"ENS vitalik.eth:          {wallet}")
 
     # Independent reads run in parallel. Each one takes a few round trips to your node.
@@ -117,8 +137,9 @@ async def main() -> None:
         call(USDC, BALANCE_OF + word(wallet)),
     )
 
-    _, answer, *_ = words(price_feed)
-    print(f"Chainlink ETH/USD:        ${answer / 10**8:,.2f}")
+    # A verified price can still be old: the feed updates on a 0.5% move or every hour. Check its age.
+    _, answer, _, updated_at, _ = words(price_feed)
+    print(f"Chainlink ETH/USD:        ${answer / 10**8:,.2f}, updated {(time.time() - updated_at) / 60:.0f} min ago")
 
     usdc_reserve, weth_reserve, _ = words(reserves)
     usdc_reserve, weth_reserve = usdc_reserve / 10**6, weth_reserve / 10**18
