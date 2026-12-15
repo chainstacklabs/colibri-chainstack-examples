@@ -1,11 +1,11 @@
 # Colibri with a Chainstack node: notes for coding agents
 
-Use this file when you add Colibri verification to an app, or change this repo. Facts here were tested with `colibri-stateless` 3.2.1 (Python) against an Ethereum Mainnet Chainstack Global Node, Nov 30–Dec 3, 2026, or read from the 3.2.1 package source; items marked *(untested)* weren't run. The scripts in `src/` are working references; read the one closest to the task before writing code.
+Use this file when you add Colibri verification to an app, or change this repo. Facts here were tested with `colibri-stateless` 3.2.4 (Python) against an Ethereum Mainnet Chainstack Global Node on Dec 15, 2026 (first with 3.2.1, Nov 30–Dec 3), or read from the package source. Times are from a client with a ~130 ms round trip to the node, and each sequential request adds one round trip. Items marked *(untested)* weren't run. The scripts in `src/` are working references; read the one closest to the task before writing code.
 
 | Task | Reference |
 |---|---|
 | Client setup, token redaction, verified balance and logs | `src/verify.py` |
-| `eth_call`, reverts, `colibri_simulateTransaction`, `web3_sha3` | `src/contracts.py` |
+| `eth_call`, reverts, `colibri_simulateTransaction`, `web3_sha3`, ENS through the Universal Resolver, price feed age | `src/contracts.py` |
 | Prover modes, `start_light_client`, saved sync state, parallel calls | `src/modes.py` |
 | `create_proof` / `verify_proof` | `src/proofs.py` |
 | Deposit watcher: `finalized`, complete logs, retries, telling a rejected proof from a server that didn't answer | `src/watch.py` |
@@ -13,7 +13,7 @@ Use this file when you add Colibri verification to an app, or change this repo. 
 
 ## Rules for any integration
 
-1. **Redact the auth token before creating the client.** A Chainstack endpoint URL carries the token in its path, and Colibri's Python client prints full URLs when a request fails ([issue #433](https://github.com/corpus-core/colibri-stateless/issues/433)). Replace `colibri.client.print` with a function that replaces the URL path and any basic-auth password with `***`, as the top of every script in `src/` does. Never log endpoint URLs yourself. If a token reaches a log, tell the user to rotate the node credentials.
+1. **Redact the auth token before creating the client.** A Chainstack endpoint URL carries the token in its path, and Colibri's Python client prints full URLs when a request fails ([issue #433](https://github.com/corpus-core/colibri-stateless/issues/433); fixed in Colibri's source but not released as of 3.2.4, so keep the redaction until a release that has the fix is pinned and tested). Replace `colibri.client.print` with a function that replaces the URL path and any basic-auth password with `***`, as the top of every script in `src/` does. Never log endpoint URLs yourself. If a token reaches a log, tell the user to rotate the node credentials.
 2. **Never use `ProverMode.PROXY` with a Chainstack URL.** It puts `eth_rpcs` and `beacon_apis`, token included, in every request to Corpus Core's prover.
 3. **Point Colibri at the user's node.** Always set `eth_rpcs`; left out, Colibri uses Corpus Core's and public endpoints. For `LOCAL`, also set `beacon_apis` and `provers=[]`: while any prover is configured, every Beacon Chain request goes to the prover, not to `beacon_apis`. Use the node's Beacon Chain endpoint for `beacon_apis`: some nodes serve it on the HTTPS endpoint, others list a separate `beacon_endpoint` (shown in the console and in the Platform API node details). The scripts read an optional `CHAINSTACK_BEACON_ENDPOINT` for that case.
 4. **Set `logs_completeness=True`** when the app needs every event, not only real ones (deposits, transfers, audits). Without it, a node can drop a log from `eth_getLogs` and Colibri won't notice. With it, Colibri skips `eth_getLogs` and rebuilds the list from each block's receipts, for about the same cost: ~4 requests per block in `LOCAL` (41 for a 10-block range, 42 without completeness), however many logs match. Tested with single-address filters: one topic, and three topics with a wildcard (`[Transfer, null, to]`), which returned the same 11 logs over 10 blocks as a plain `eth_getLogs`.
@@ -35,9 +35,9 @@ Colibri(
 
 - Create one client per process and reuse it. Storage is global to the process: each new `Colibri()` registers its own, so the last one created wins, and one created without `storage=` switches back to the default folder. Several processes sharing one state folder is *(untested)*.
 - `rpc(method, params)` is async and returns the JSON-RPC `result` in the standard shape (hex strings, dicts, lists).
-- Run independent calls with `asyncio.gather`: in `LOCAL` mode, 6 balances take 4.5 s together and 26 s one by one.
+- Run independent calls with `asyncio.gather`: in `LOCAL` mode, 6 balances take 0.5 s together and 3 s one by one (30 requests either way).
 - Sync state defaults to `colibri_states` in the system temp folder, or `C4_STATES_DIR`. `MemoryStorage()` keeps nothing between runs.
-- The first call on an empty sync state takes about 3 s in `HYBRID` and 5–15 s in `LOCAL`.
+- The first call on an empty sync state took 0.5–0.7 s in both modes, and up to 3 s in `HYBRID` and 15 s in `LOCAL` in earlier runs.
 - The scripts read a few blocks behind the head so that several calls see the same block; `latest` works too.
 - Colibri resolves the `finalized` tag from the Beacon Chain endpoint (`/eth/v1/beacon/light_client/finality_update`) and then asks the execution endpoint for that block by number.
 
@@ -45,8 +45,8 @@ Colibri(
 
 | Mode | Use when | Cost and dependencies |
 |---|---|---|
-| `HYBRID` | Long-running services; blocks, receipts and logs from before the current sync committee period (~27 h). | Balance 0.9 s (1 request to the node), `eth_call` ~2 s. Every Beacon Chain request goes to Corpus Core's prover, so its outage stops verified reads; `beacon_apis` is not a fallback. Colibri still checks the sync committee's signatures on every header. In our runs, balance and `eth_call` requests went only to the node. |
-| `LOCAL` | The node must be the only data source. | Balance 3–5 s (3–5 sequential requests), `eth_call` ~5 s. |
+| `HYBRID` | Long-running services; blocks, receipts and logs from before the current sync committee period (~27 h). | Balance 0.1 s (1 request to the node), `eth_call` 0.3–0.4 s (5 requests). Every Beacon Chain request goes to Corpus Core's prover, so its outage stops verified reads; `beacon_apis` is not a fallback. Colibri still checks the sync committee's signatures on every header. In our runs, balance and `eth_call` requests went only to the node. |
+| `LOCAL` | The node must be the only data source. | Balance 0.4–0.5 s (3–5 sequential requests), `eth_call` 0.6–0.7 s (7 requests). |
 | `LIGHT_CLIENT` | Same as `HYBRID` for `rpc()`. | |
 
 `await client.start_light_client()` (any mode; it's async) calls `eth_getBlockHeader("latest")` every 12 s, so calls on a new block don't wait for the header. It swallows its own errors, so a failing poller is silent; your calls still report failures. Stop it with `client.stop_light_client()`.
@@ -66,14 +66,14 @@ Account state (`eth_getBalance`, `eth_call`, storage) is limited by the node's `
 ## Errors
 
 - `rpc()` raises a plain `ColibriError` for every failure; tell them apart by message.
-  - `All servers failed for request: ...`: a server didn't answer within the fixed 30 s timeout or returned an HTTP error. In `HYBRID` that server can be Corpus Core's prover. Retry.
+  - `All servers failed for request: ...`: a server didn't answer within the fixed 30 s timeout or returned an HTTP error. In `HYBRID` that server can be Corpus Core's prover. Retry. Check for this message before the next one: it ends with the request's path, and paths such as `eth/v1/beacon/blocks/<slot>/root` contain the same words as a rejected proof.
   - A message about a proof or a root, such as `invalid account proof on execution layer!` or `invalid full-receipts proof, receiptsRoot mismatch!`: the node's data failed verification. Alert on these.
   - Anything else, such as an error the node returned for a request out of its range: unverified; retry or report it, but don't treat it as tampering.
   - `verified()` in `src/watch.py` shows this split: stop and alert on a rejected proof, retry the rest, never return an unverified result.
 - `RevertError` (a `ColibriError`, importable from `colibri`): the call reverted, and the revert is verified. `error.data` holds the ABI-encoded reason (`Error(string)` selector `0x08c379a0`); see `revert_reason()` in `src/contracts.py`.
 - `verify_proof` raises `VerificationError` (import it from `colibri.types`) or `RevertError`.
 
-## Known bugs and workarounds (3.2.1)
+## Known bugs and workarounds (3.2.4)
 
 - `eth_call` on `"latest"` fails with `cannot verify freshness of latest block without block context` until the client has synced through another call. Call `eth_blockNumber` first.
 - A sync error such as `invalid length causes overflow or exceeds bounds!` or `Failed to handle light client updates`, typically with a saved sync state: reset the sync state (empty `C4_STATES_DIR`) and retry. Use `HYBRID` for long-running processes.
@@ -89,7 +89,7 @@ Account state (`eth_getBalance`, `eth_call`, storage) is limited by the node's `
 
 ## Limits
 
-- Networks (3.2.1 defaults): Ethereum Mainnet `1`, Sepolia `11155111`, Gnosis `100` and Chiado `10200` are verified like Mainnet, from an execution endpoint plus a Beacon Chain endpoint, in `LOCAL` or `HYBRID`. L2s (Arbitrum `42161`, Base `8453`, Optimism `10`, Unichain `130`, Zora `7777777`, Ink `57073`) are verified from the sequencer's signature on each block. Colibri's prover collects the signed blocks from the sequencer's feed (Arbitrum) or peer-to-peer network (OP Stack); standard JSON-RPC methods don't return the signature, so L2s run in `REMOTE` mode through Corpus Core's prover. The scripts set `chain_id=1`.
+- Networks (3.2.4 defaults): Ethereum Mainnet `1`, Sepolia `11155111`, Gnosis `100` and Chiado `10200` are verified like Mainnet, from an execution endpoint plus a Beacon Chain endpoint, in `LOCAL` or `HYBRID`. L2s (Arbitrum `42161`, Base `8453`, Optimism `10`, Unichain `130`, Zora `7777777`, Ink `57073`) are verified from the sequencer's signature on each block. Colibri's prover collects the signed blocks from the sequencer's feed (Arbitrum) or peer-to-peer network (OP Stack); standard JSON-RPC methods don't return the signature, so L2s run in `REMOTE` mode through Corpus Core's prover. The scripts set `chain_id=1`.
 - Trust root: the starting checkpoint comes from public checkpointz servers, then the node. To pin it, pass `trusted_checkpoint` (a recent `0x` beacon block root from a source you trust) with `checkpointz=[]`, on an empty sync state. Don't set `checkpointz=[]` without a pin: the node being checked would pick the checkpoint.
 - Colibri wheels: Python 3.12 and 3.14 on Linux x86_64, macOS 26+ and Windows x86_64. None for Linux arm64, Alpine or Python 3.13.
 - Billing: each request to the node is 1 Chainstack request unit for a recent block, 2 for an archive block.

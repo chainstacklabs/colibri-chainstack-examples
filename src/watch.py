@@ -55,7 +55,9 @@ if len(ARGS) > 1 or not re.fullmatch(r"0x[0-9a-fA-F]{40}", DEPOSIT_ADDRESS):
 CATCH_UP = 10  # finalized blocks to read on start; a real service starts from its saved cursor
 TRIES = 3
 # Colibri raises the same ColibriError for every failure. These words mark a response that failed
-# verification, as opposed to a server that didn't answer.
+# verification, as opposed to a server that didn't answer. Check for an unanswered request first: its
+# message names the request's path, and paths such as eth/v1/beacon/blocks/<slot>/root contain them too.
+NO_ANSWER = "All servers failed"
 REJECTED = ("proof", "root", "mismatch", "missing the log")
 
 
@@ -66,7 +68,7 @@ async def verified(client: Colibri, method: str, params: list) -> Any:
             return await client.rpc(method, params)
         except ColibriError as error:
             message = redact((str(error).splitlines() or ["(no message)"])[0])
-            if any(word in message for word in REJECTED):
+            if NO_ANSWER not in message and any(word in message for word in REJECTED):
                 # The node's data doesn't match the signed block header. Don't retry: page someone.
                 sys.exit(f"ALERT: {method} failed verification: {message}\nNothing was credited from it.")
             if attempt == TRIES:
