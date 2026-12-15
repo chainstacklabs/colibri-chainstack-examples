@@ -126,6 +126,8 @@ async def main() -> None:
         sys.exit(f"vitalik.eth didn't resolve at this block: {error.data}")
     result_offset = words(resolved)[0] * 2 + 2  # in hex characters, after "0x"
     wallet = "0x" + resolved[result_offset + 64 : result_offset + 128][-40:]
+    if len(wallet) != 42 or int(wallet, 16) == 0:
+        sys.exit("vitalik.eth has no address at this block.")
     print(f"ENS vitalik.eth:          {wallet}")
 
     # Independent reads run in parallel. Each one takes a few round trips to your node.

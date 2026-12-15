@@ -1,6 +1,6 @@
 # Colibri with a Chainstack node: notes for coding agents
 
-Use this file when you add Colibri verification to an app, or change this repo. Facts here were tested with `colibri-stateless` 3.2.4 (Python) against an Ethereum Mainnet Chainstack Global Node on Dec 15, 2026 (first with 3.2.1, Nov 30–Dec 3), or read from the package source. Times are from a client with a ~130 ms round trip to the node, and each sequential request adds one round trip. Items marked *(untested)* weren't run. The scripts in `src/` are working references; read the one closest to the task before writing code.
+Use this file when you add Colibri verification to an app, or change this repo. Facts here were tested with `colibri-stateless` 3.2.4 (Python) against an Ethereum Mainnet Chainstack Global Node on Dec 15, 2026 (first with 3.2.1, Nov 30–Dec 3), or read from the package source. Times are from a client where one plain request to the node, on a new connection, took about 130 ms. Colibri opens a new `aiohttp` session for each request, and each sequential request adds about that much. Items marked *(untested)* weren't run. The scripts in `src/` are working references; read the one closest to the task before writing code.
 
 | Task | Reference |
 |---|---|
@@ -67,8 +67,9 @@ Account state (`eth_getBalance`, `eth_call`, storage) is limited by the node's `
 
 - `rpc()` raises a plain `ColibriError` for every failure; tell them apart by message.
   - `All servers failed for request: ...`: a server didn't answer within the fixed 30 s timeout or returned an HTTP error. In `HYBRID` that server can be Corpus Core's prover. Retry. Check for this message before the next one: it ends with the request's path, and paths such as `eth/v1/beacon/blocks/<slot>/root` contain the same words as a rejected proof.
-  - A message about a proof or a root, such as `invalid account proof on execution layer!` or `invalid full-receipts proof, receiptsRoot mismatch!`: the node's data failed verification. Alert on these.
-  - Anything else, such as an error the node returned for a request out of its range: unverified; retry or report it, but don't treat it as tampering.
+  - `Error when calling eth-rpc for <method> (params: ...) : <node's error>`: the node returned a JSON-RPC error, such as `distance to target block exceeds maximum proof window` for a block outside the `eth_getProof` window. Unverified; retry or report it, but don't treat it as tampering, even though it can contain `proof`. Check for it before the next one, too.
+  - A message about a proof, a root, a mismatch or a signature, such as `invalid account proof on execution layer!`, `invalid full-receipts proof, receiptsRoot mismatch!`, `log does not match the filter of the request` or `invalid checkpoint signatures!`: the node's data failed verification. Alert on these.
+  - Anything else: unverified. Matching words is a heuristic, and a few verification failures use none of them (`invalid light client finality update`), so make sure a message it misses still stops the app without a result, as `verified()` does.
   - `verified()` in `src/watch.py` shows this split: stop and alert on a rejected proof, retry the rest, never return an unverified result.
 - `RevertError` (a `ColibriError`, importable from `colibri`): the call reverted, and the revert is verified. `error.data` holds the ABI-encoded reason (`Error(string)` selector `0x08c379a0`); see `revert_reason()` in `src/contracts.py`.
 - `verify_proof` raises `VerificationError` (import it from `colibri.types`) or `RevertError`.

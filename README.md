@@ -73,7 +73,7 @@ By default, Colibri proves that each returned log is real, not that the list is 
 | Blocks, receipts and logs from earlier periods | yes | no |
 | If Corpus Core's prover is down | verified reads stop | not affected |
 
-Use `HYBRID` for a long-running service (check the prover's availability terms with Corpus Core), and `LOCAL` when your node must be the only data source. Each request is billed like any other: 1 [request unit](https://docs.chainstack.com/docs/request-units?utm_source=github&utm_medium=referral&utm_campaign=colibri-chainstack-examples) for a recent block. Times are from a client 130 ms away from the node: each request in a row adds a round trip, so a verified read takes several times as long as a plain one. Use it before a trade or settlement, not where milliseconds matter.
+Use `HYBRID` for a long-running service (check the prover's availability terms with Corpus Core), and `LOCAL` when your node must be the only data source. Each request is billed like any other: 1 [request unit](https://docs.chainstack.com/docs/request-units?utm_source=github&utm_medium=referral&utm_campaign=colibri-chainstack-examples) for a recent block. Times are from a client where one plain request to the node took about 130 ms. Colibri opens a new connection for each request, and each request in a row adds that time, so a verified read takes several times as long as a plain one. Use it before a trade or settlement, not where milliseconds matter.
 
 ## What you trust instead
 

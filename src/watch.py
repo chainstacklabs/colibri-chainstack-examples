@@ -54,11 +54,18 @@ if len(ARGS) > 1 or not re.fullmatch(r"0x[0-9a-fA-F]{40}", DEPOSIT_ADDRESS):
 
 CATCH_UP = 10  # finalized blocks to read on start; a real service starts from its saved cursor
 TRIES = 3
-# Colibri raises the same ColibriError for every failure. These words mark a response that failed
-# verification, as opposed to a server that didn't answer. Check for an unanswered request first: its
-# message names the request's path, and paths such as eth/v1/beacon/blocks/<slot>/root contain them too.
-NO_ANSWER = "All servers failed"
-REJECTED = ("proof", "root", "mismatch", "missing the log")
+# Colibri raises the same ColibriError for every failure, so tell them apart by message. Two kinds are
+# never tampering, and they can contain the words below: a server that didn't answer (the message ends
+# with a path such as eth/v1/beacon/blocks/<slot>/root) and an error the node returned (it quotes the
+# node, such as "distance to target block exceeds maximum proof window"). The words then mark a response
+# that failed verification. The list is a heuristic: a rejection it misses is retried and then stops the
+# watcher without credit, never accepted.
+NOT_TAMPERING = ("All servers failed for request:", "Error when calling eth-rpc for")
+REJECTED = ("proof", "root", "mismatch", "missing the log", "does not match", "invalid signature", "checkpoint signatures")
+
+
+def is_rejected(message: str) -> bool:
+    return not any(kind in message for kind in NOT_TAMPERING) and any(word in message for word in REJECTED)
 
 
 async def verified(client: Colibri, method: str, params: list) -> Any:
@@ -68,7 +75,7 @@ async def verified(client: Colibri, method: str, params: list) -> Any:
             return await client.rpc(method, params)
         except ColibriError as error:
             message = redact((str(error).splitlines() or ["(no message)"])[0])
-            if NO_ANSWER not in message and any(word in message for word in REJECTED):
+            if is_rejected(message):
                 # The node's data doesn't match the signed block header. Don't retry: page someone.
                 sys.exit(f"ALERT: {method} failed verification: {message}\nNothing was credited from it.")
             if attempt == TRIES:

@@ -3,7 +3,7 @@ sent to each server. Also shows parallel calls and a warm start from a saved syn
 
     uv run --env-file .env python src/modes.py
 
-Takes about 90 seconds. Each mode runs in its own process: Colibri keeps its sync state per process.
+Takes about 40 seconds. Each mode runs in its own process: Colibri keeps its sync state per process.
 Reads CHAINSTACK_ENDPOINT and, if your node has a separate one, CHAINSTACK_BEACON_ENDPOINT from .env.
 """
 
