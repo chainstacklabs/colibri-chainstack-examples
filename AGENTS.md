@@ -47,7 +47,7 @@ Colibri(
 | Mode | Use when | Cost and dependencies |
 |---|---|---|
 | `HYBRID` | Lowest latency; blocks, receipts and logs from before the current sync committee period (~27 h). | Balance 0.1 s (1 request to the node), `eth_call` 0.3–0.4 s (5 requests). Every Beacon Chain request goes to Corpus Core's prover, so its outage stops verified reads; `beacon_apis` is not a fallback. Colibri still checks the sync committee's signatures on every header. In our runs, balance and `eth_call` requests went only to the node. |
-| `LOCAL` | The node must be the only data source, including long-running processes: it fetches each new sync committee from the node's `light_client/updates` (tested: a run pinned 5 periods back, ~5.7 days, caught up and returned a verified balance in 1.3 s). | Balance 0.4–0.5 s (3–5 sequential requests), `eth_call` 0.6–0.7 s (7 requests). |
+| `LOCAL` | The node must be the only data source, including long-running processes: it fetches each new sync committee from the node's `light_client/updates` (tested: a run pinned 5 periods back, ~5.7 days, caught up and returned a verified balance in 1.3 s). | Balance 0.4–0.5 s (3–5 sequential requests), `eth_call` 0.6–0.9 s (7 requests). |
 | `LIGHT_CLIENT` | Same as `HYBRID` for `rpc()`. | |
 
 `await client.start_light_client()` (any mode; it's async) calls `eth_getBlockHeader("latest")` every 12 s, so calls on a new block don't wait for the header. It swallows its own errors, so a failing poller is silent; your calls still report failures. Stop it with `client.stop_light_client()`.

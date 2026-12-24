@@ -69,7 +69,7 @@ By default, Colibri proves that each returned log is real, not that the list is 
 |---|---|---|
 | Data sources | your node for state, Corpus Core's prover for block headers | your node, plus a public checkpoint server on the first sync |
 | Verified balance | 0.1 s, 1 request | 0.4–0.5 s, 3–5 requests |
-| Verified `eth_call` | 0.3–0.4 s, 5 requests | 0.6–0.7 s, 7 requests |
+| Verified `eth_call` | 0.3–0.4 s, 5 requests | 0.6–0.9 s, 7 requests |
 | Blocks, receipts and logs from earlier periods | yes | no |
 | If Corpus Core's prover is down | verified reads stop | not affected |
 
