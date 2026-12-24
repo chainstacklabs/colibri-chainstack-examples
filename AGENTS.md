@@ -1,10 +1,10 @@
 # Colibri with a Chainstack node: notes for coding agents
 
-Use this file when you add Colibri verification to an app, or change this repo. Facts here were tested with `colibri-stateless` 3.2.4 (Python) against an Ethereum Mainnet Chainstack Global Node on Dec 15 and Dec 20, 2026 (first with 3.2.1, Nov 30–Dec 3), or read from the package source. Times are from a client where one plain request to the node, on a new connection, took about 130 ms. Colibri opens a new `aiohttp` session for each request, and each sequential request adds about that much. Items marked *(untested)* weren't run. The scripts in `src/` are working references; read the one closest to the task before writing code.
+Use this file when you add Colibri verification to an app, or change this repo. Facts here were tested with `colibri-stateless` 3.2.5 (Python) against an Ethereum Mainnet Chainstack Global Node on Dec 24, 2026 (earlier with 3.2.1 and 3.2.4, from Nov 30), or read from the package source. Times are from a client where one plain request to the node, on a new connection, took about 130 ms. Colibri opens a new `aiohttp` session for each request, and each sequential request adds about that much. Items marked *(untested)* weren't run. The scripts in `src/` are working references; read the one closest to the task before writing code.
 
 | Task | Reference |
 |---|---|
-| Client setup, token redaction, verified balance and logs | `src/verify.py` |
+| Client setup, verified balance and logs | `src/verify.py` |
 | `eth_call`, reverts, `colibri_simulateTransaction`, `web3_sha3`, ENS through the Universal Resolver, price feed age | `src/contracts.py` |
 | Prover modes, `start_light_client`, saved sync state, parallel calls | `src/modes.py` |
 | `create_proof` / `verify_proof` | `src/proofs.py` |
@@ -13,10 +13,10 @@ Use this file when you add Colibri verification to an app, or change this repo. 
 
 ## Rules for any integration
 
-1. **Redact the auth token before creating the client.** A Chainstack endpoint URL carries the token in its path, and Colibri's Python client prints full URLs when a request fails ([issue #433](https://github.com/corpus-core/colibri-stateless/issues/433); fixed in Colibri's source but not released as of 3.2.4, so keep the redaction until a release that has the fix is pinned and tested). Replace `colibri.client.print` with a function that replaces the URL path and any basic-auth password with `***`, as the top of every script in `src/` does. Never log endpoint URLs yourself. If a token reaches a log, tell the user to rotate the node credentials.
+1. **Pin `colibri-stateless>=3.2.5` and keep the auth token out of logs.** A Chainstack endpoint URL carries the token in its path, and earlier versions print full URLs when a request fails ([issue #433](https://github.com/corpus-core/colibri-stateless/issues/433)). From 3.2.5, the client logs only the scheme and host, through the `colibri.client` logger, and scrubs the token from the server's response text (tested with refused, timed-out, HTTP 500 and basic-auth endpoints). One gap: a JSON-RPC error message is passed on as the server wrote it, so a server that quotes the URL in its own error would expose the token. Never log endpoint URLs yourself; `aiohttp` puts the full URL in its connection timeout errors. If a token reaches a log, tell the user to rotate the node credentials.
 2. **Never use `ProverMode.PROXY` with a Chainstack URL.** It puts `eth_rpcs` and `beacon_apis`, token included, in every request to Corpus Core's prover.
 3. **Point Colibri at the user's node.** Always set `eth_rpcs`; left out, Colibri uses Corpus Core's and public endpoints. For `LOCAL`, also set `beacon_apis` and `provers=[]`: while any prover is configured, every Beacon Chain request goes to the prover, not to `beacon_apis`. Use the node's Beacon Chain endpoint for `beacon_apis`: some nodes serve it on the HTTPS endpoint, others list a separate `beacon_endpoint` (shown in the console and in the Platform API node details). The scripts read an optional `CHAINSTACK_BEACON_ENDPOINT` for that case. `LOCAL` needs that endpoint to return `light_client/updates` as SSZ when asked (`Accept: application/octet-stream`), as the Beacon API spec allows; an endpoint that answers in JSON breaks the sync at the next period with `invalid length causes overflow or exceeds bounds!`.
-4. **Set `logs_completeness=True`** when the app needs every event, not only real ones (deposits, transfers, audits). Without it, a node can drop a log from `eth_getLogs` and Colibri won't notice. With it, Colibri skips `eth_getLogs` and rebuilds the list from each block's receipts, for about the same cost: ~4 requests per block in `LOCAL` (41 for a 10-block range, 42 without completeness), however many logs match. Tested with single-address filters: one topic, and three topics with a wildcard (`[Transfer, null, to]`), which returned the same 11 logs over 10 blocks as a plain `eth_getLogs`.
+4. **Set `logs_completeness=True`** when the app needs every event, not only real ones (deposits, transfers, audits). Without it, a node can drop a log from `eth_getLogs` and Colibri won't notice. With it, Colibri skips `eth_getLogs` and rebuilds the list from each block's receipts, for about the same number of requests: ~4 per block in `LOCAL` (41 for a 10-block range, 42 without completeness), however many logs match. A 10-block range took 1.3 s, and 0.9 s without completeness. Tested with single-address filters: one topic, and three topics with a wildcard (`[Transfer, null, to]`), which returned the same 11 logs over 10 blocks as a plain `eth_getLogs`.
 5. **Treat any `ColibriError` as "not verified".** Never fall back to the unverified answer.
 6. **Don't credit on `latest`.** A verified block can still be reorged out. For deposits, read at `finalized` or a fixed depth behind the head, within the node's [`eth_getProof` window](https://docs.chainstack.com/docs/limits?utm_source=github&utm_medium=referral&utm_campaign=colibri-chainstack-examples#evm-eth_getproof-history-limits).
 
@@ -39,6 +39,7 @@ Colibri(
 - Sync state defaults to `colibri_states` in the system temp folder, or `C4_STATES_DIR`. `MemoryStorage()` keeps nothing between runs.
 - The first call on an empty sync state took 0.5–0.7 s in both modes, and up to 3 s in `HYBRID` and 15 s in `LOCAL` in earlier runs.
 - The scripts read a few blocks behind the head so that several calls see the same block; `latest` works too.
+- From 3.2.5, the first call also fetches the fork schedule (`/eth/v1/config/fork_schedule`), one more Beacon Chain request. In `HYBRID` that request goes to the provers, which answer HTTP 405: the client logs one warning per prover and a `fork_schedule_cache` warning, then uses its built-in schedule. These warnings are harmless.
 - Colibri resolves the `finalized` tag from the Beacon Chain endpoint (`/eth/v1/beacon/light_client/finality_update`) and then asks the execution endpoint for that block by number.
 
 ## Modes
@@ -74,7 +75,7 @@ Account state (`eth_getBalance`, `eth_call`, storage) is limited by the node's `
 - `RevertError` (a `ColibriError`, importable from `colibri`): the call reverted, and the revert is verified. `error.data` holds the ABI-encoded reason (`Error(string)` selector `0x08c379a0`); see `revert_reason()` in `src/contracts.py`.
 - `verify_proof` raises `VerificationError` (import it from `colibri.types`) or `RevertError`.
 
-## Known bugs and workarounds (3.2.4)
+## Known bugs and workarounds (3.2.5)
 
 - `eth_call` on `"latest"` fails with `cannot verify freshness of latest block without block context` until the client has synced through another call. Call `eth_blockNumber` first.
 - `colibri_simulateTransaction` adds an EIP-7708 ETH-transfer log from `0xff…fe` that Ethereum Mainnet doesn't emit yet; ignore it when comparing with real receipts. Its gas used matches the node's trace. Its logs are decoded only for contracts Colibri knows; for others, use `log["raw"]`.
@@ -89,7 +90,7 @@ Account state (`eth_getBalance`, `eth_call`, storage) is limited by the node's `
 
 ## Limits
 
-- Networks (3.2.4 defaults): Ethereum Mainnet `1`, Sepolia `11155111`, Gnosis `100` and Chiado `10200` are verified like Mainnet, from an execution endpoint plus a Beacon Chain endpoint, in `LOCAL` or `HYBRID`. L2s (Arbitrum `42161`, Base `8453`, Optimism `10`, Unichain `130`, Zora `7777777`, Ink `57073`) are verified from the sequencer's signature on each block. Colibri's prover collects the signed blocks from the sequencer's feed (Arbitrum) or peer-to-peer network (OP Stack); standard JSON-RPC methods don't return the signature, so L2s run in `REMOTE` mode through Corpus Core's prover. The scripts set `chain_id=1`.
+- Networks (3.2.5 defaults): Ethereum Mainnet `1`, Sepolia `11155111`, Gnosis `100` and Chiado `10200` are verified like Mainnet, from an execution endpoint plus a Beacon Chain endpoint, in `LOCAL` or `HYBRID`. L2s (Arbitrum `42161`, Base `8453`, Optimism `10`, Unichain `130`, Zora `7777777`, Ink `57073`) are verified from the sequencer's signature on each block. Colibri's prover collects the signed blocks from the sequencer's feed (Arbitrum) or peer-to-peer network (OP Stack); standard JSON-RPC methods don't return the signature, so L2s run in `REMOTE` mode through Corpus Core's prover. The scripts set `chain_id=1`.
 - Trust root: the starting checkpoint comes from public checkpointz servers, then the node. To pin it, pass `trusted_checkpoint` (a recent `0x` beacon block root from a source you trust) with `checkpointz=[]`, on an empty sync state. Don't set `checkpointz=[]` without a pin: the node being checked would pick the checkpoint.
 - Colibri wheels: Python 3.12 and 3.14 on Linux x86_64, macOS 26+ and Windows x86_64. None for Linux arm64, Alpine or Python 3.13.
 - Billing: each request to the node is 1 Chainstack request unit for a recent block, 2 for an archive block.
@@ -98,5 +99,5 @@ Account state (`eth_getBalance`, `eth_call`, storage) is limited by the node's `
 
 - Python only, managed with uv. `colibri-stateless` is pinned; after a bump, run every script from an empty sync state (a new `C4_STATES_DIR`).
 - Run scripts with `uv run --env-file .env python src/<script>.py`; `proofs.py prove` and `proofs.py verify` run the two halves separately; `watch.py` takes an address and `follow`. Never read or print `.env`, and never paste raw script output anywhere without checking it for the token.
-- Keep the token redaction at the top of every script.
+- Never print an endpoint URL, or an `aiohttp` error that can hold one: see `plain_call()` in `src/tamper.py`.
 - `proofs/` is generated and git-ignored.

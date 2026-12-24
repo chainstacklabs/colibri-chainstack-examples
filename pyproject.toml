@@ -6,8 +6,8 @@ readme = "README.md"
 license = "MIT"
 requires-python = ">=3.12"
 dependencies = [
-    # Pinned: Colibri ships a new release every few weeks. The scripts were tested with 3.2.4.
-    "colibri-stateless==3.2.4",
+    # Pinned: Colibri ships a new release every few weeks. The scripts were tested with 3.2.5.
+    "colibri-stateless==3.2.5",
     # tamper.py runs a small local web proxy with aiohttp; modes.py counts Colibri's requests with it.
     "aiohttp>=3.9",
 ]

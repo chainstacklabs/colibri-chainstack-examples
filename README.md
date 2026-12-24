@@ -40,12 +40,12 @@ The first run syncs from a checkpoint (0.5–15 seconds in our runs); later runs
 
 | Script | What it shows | Requests to your node |
 |---|---|---|
-| [`verify.py`](src/verify.py) | A verified balance and a complete, verified list of one block's WETH transfers. Pass an address to check your own. | 13 |
-| [`tamper.py`](src/tamper.py) | What Colibri catches, live against your node (below). | 55 |
-| [`contracts.py`](src/contracts.py) | Verified `eth_call`: a Chainlink price and its age, Uniswap reserves, an ENS name, a revert reason and a simulated transaction. | 65 |
-| [`watch.py`](src/watch.py) | A deposit watcher: USDC transfers from finalized blocks, credited once, stopped with an alert when a check fails. | 54 |
-| [`modes.py`](src/modes.py) | Time and requests per verified call in each mode. | 97 |
-| [`proofs.py`](src/proofs.py) | Proofs as files: prove on a backend that has the node, verify in a client that doesn't. | 18 |
+| [`verify.py`](src/verify.py) | A verified balance and a complete, verified list of one block's WETH transfers. Pass an address to check your own. | 14 |
+| [`tamper.py`](src/tamper.py) | What Colibri catches, live against your node (below). | 56 |
+| [`contracts.py`](src/contracts.py) | Verified `eth_call`: a Chainlink price and its age, Uniswap reserves, an ENS name, a revert reason and a simulated transaction. | 66 |
+| [`watch.py`](src/watch.py) | A deposit watcher: USDC transfers from finalized blocks, credited once, stopped with an alert when a check fails. | about 55 |
+| [`modes.py`](src/modes.py) | Time and requests per verified call in each mode. | 98 |
+| [`proofs.py`](src/proofs.py) | Proofs as files: prove on a backend that has the node, verify in a client that doesn't. | 19 |
 
 ## What it catches
 
@@ -61,7 +61,7 @@ The first run syncs from a checkpoint (0.5–15 seconds in our runs); later runs
 | `hidden-log-completeness` | does the same, with `logs_completeness=True` | returns the full list |
 | `hidden-log-everywhere` | also leaves it out of the block's receipts | rejects it |
 
-By default, Colibri proves that each returned log is real, not that the list is complete. Set `logs_completeness=True` wherever a missing event matters; it costs about the same. Gas estimates, gas prices and sent transactions pass through unchecked, and the `safe` block tag and filters aren't supported.
+By default, Colibri proves that each returned log is real, not that the list is complete. Set `logs_completeness=True` wherever a missing event matters: it takes about the same number of requests. Gas estimates, gas prices and sent transactions pass through unchecked, and the `safe` block tag and filters aren't supported.
 
 ## Pick a mode
 
@@ -81,7 +81,7 @@ Block headers are signed by a sync committee of 512 validators that rotates abou
 
 ## Before production
 
-- **Redact your auth token.** Colibri's Python client prints the full endpoint URL when a request fails ([issue #433](https://github.com/corpus-core/colibri-stateless/issues/433): fixed in Colibri's source, not yet in a release as of 3.2.4). Every script here redacts it, and your code must too. If a token reaches a log, [rotate your node credentials](https://docs.chainstack.com/docs/manage-your-node?utm_source=github&utm_medium=referral&utm_campaign=colibri-chainstack-examples#rotate-node-credentials).
+- **Use Colibri 3.2.5 or later.** When a request fails, earlier versions of its Python client print the full endpoint URL, auth token included ([issue #433](https://github.com/corpus-core/colibri-stateless/issues/433)). Version 3.2.5 logs only the host. Keep endpoint URLs out of your own logs too, and if a token reaches one, [rotate your node credentials](https://docs.chainstack.com/docs/manage-your-node?utm_source=github&utm_medium=referral&utm_campaign=colibri-chainstack-examples#rotate-node-credentials).
 - **A failed check means "not verified".** Colibri raises the same error for a rejected proof and for a server that didn't answer. Never fall back to the unverified answer.
 - **Verified isn't final.** A verified block can still be reorged out. Credit deposits at `finalized` or a fixed depth behind the head.
 - **Never use `PROXY` mode with a Chainstack node.** It sends your endpoint, token included, to Corpus Core's prover.

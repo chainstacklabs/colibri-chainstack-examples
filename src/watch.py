@@ -14,9 +14,7 @@ import os
 import re
 import sys
 from typing import Any
-from urllib.parse import urlsplit
 
-import colibri.client
 from colibri import Colibri, ColibriError
 from colibri.types import ProverMode
 
@@ -24,23 +22,6 @@ ENDPOINT = os.environ.get("CHAINSTACK_ENDPOINT", "")
 BEACON = os.environ.get("CHAINSTACK_BEACON_ENDPOINT") or ENDPOINT
 if not ENDPOINT.startswith("https://"):
     sys.exit("CHAINSTACK_ENDPOINT is missing or isn't an HTTPS URL. Paste your node's HTTPS endpoint into .env and run with: uv run --env-file .env python src/watch.py")
-
-# Colibri prints the full endpoint URL when a request fails. Redact the auth token
-# (the URL path) and any basic-auth password from everything Colibri prints.
-SECRETS = [s for url in (ENDPOINT, BEACON) for s in (urlsplit(url).path.strip("/"), urlsplit(url).password) if s]
-
-
-def redact(text: str) -> str:
-    for secret in SECRETS:
-        text = text.replace(secret, "***")
-    return text
-
-
-def redacting_print(*args, **kwargs):
-    print(redact(" ".join(str(arg) for arg in args)), **kwargs)
-
-
-colibri.client.print = redacting_print
 
 USDC = "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48"
 TRANSFER = "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef"
@@ -74,7 +55,7 @@ async def verified(client: Colibri, method: str, params: list) -> Any:
         try:
             return await client.rpc(method, params)
         except ColibriError as error:
-            message = redact((str(error).splitlines() or ["(no message)"])[0])
+            message = (str(error).splitlines() or ["(no message)"])[0]
             if is_rejected(message):
                 # The node's data doesn't match the signed block header. Don't retry: page someone.
                 sys.exit(f"ALERT: {method} failed verification: {message}\nNothing was credited from it.")
@@ -91,8 +72,8 @@ async def finalized_block(client: Colibri) -> int:
 async def main() -> None:
     client = Colibri(
         chain_id=1,
-        prover_mode=ProverMode.LOCAL,  # build every proof from your node. A service that runs longer than
-        provers=[],  # a day should use HYBRID (drop provers=[]): see "Pick a mode" in the README
+        prover_mode=ProverMode.LOCAL,  # build every proof from your node
+        provers=[],  # no Corpus Core prover
         eth_rpcs=[ENDPOINT],
         beacon_apis=[BEACON],
         logs_completeness=True,  # prove that no transfer was left out, not only that each one is real
