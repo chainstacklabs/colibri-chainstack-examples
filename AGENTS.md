@@ -39,7 +39,7 @@ Colibri(
 - Sync state defaults to `colibri_states` in the system temp folder, or `C4_STATES_DIR`. `MemoryStorage()` keeps nothing between runs.
 - The first call on an empty sync state took 0.5–0.7 s in both modes, and up to 3 s in `HYBRID` and 15 s in `LOCAL` in earlier runs.
 - The scripts read a few blocks behind the head so that several calls see the same block; `latest` works too.
-- From 3.2.5, the first call also fetches the fork schedule (`/eth/v1/config/fork_schedule`), one more Beacon Chain request. In `HYBRID` that request goes to the provers, which answer HTTP 405: the client logs one warning per prover and a `fork_schedule_cache` warning, then uses its built-in schedule. These warnings are harmless.
+- From 3.2.5, Colibri fetches the fork schedule (`/eth/v1/config/fork_schedule`) on the first call and again when its saved copy is 24 hours old: one more Beacon Chain request. In `HYBRID` that request goes to the provers, which answer HTTP 405. Colibri then uses its built-in schedule and retries on the next call after 60 seconds, so a long-running client logs one warning per prover, plus a `fork_schedule_cache` warning, up to once a minute. Verified calls still work. The built-in schedule in 3.2.5 has no Ethereum Mainnet date for the next fork (Gloas), so a `HYBRID` client can't learn it: check for a newer Colibri release before that fork.
 - Colibri resolves the `finalized` tag from the Beacon Chain endpoint (`/eth/v1/beacon/light_client/finality_update`) and then asks the execution endpoint for that block by number.
 
 ## Modes
