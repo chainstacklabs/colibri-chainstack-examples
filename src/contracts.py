@@ -10,9 +10,7 @@ import asyncio
 import os
 import sys
 import time
-from urllib.parse import urlsplit
 
-import colibri.client
 from colibri import Colibri, RevertError
 from colibri.types import ProverMode
 
@@ -20,20 +18,6 @@ ENDPOINT = os.environ.get("CHAINSTACK_ENDPOINT", "")
 BEACON = os.environ.get("CHAINSTACK_BEACON_ENDPOINT") or ENDPOINT
 if not ENDPOINT.startswith("https://"):
     sys.exit("CHAINSTACK_ENDPOINT is missing or isn't an HTTPS URL. Paste your node's HTTPS endpoint into .env and run with: uv run --env-file .env python src/contracts.py")
-
-# Colibri prints the full endpoint URL when a request fails. Redact the auth token
-# (the URL path) and any basic-auth password from everything Colibri prints.
-SECRETS = [s for url in (ENDPOINT, BEACON) for s in (urlsplit(url).path.strip("/"), urlsplit(url).password) if s]
-
-
-def redacting_print(*args, **kwargs):
-    text = " ".join(str(arg) for arg in args)
-    for secret in SECRETS:
-        text = text.replace(secret, "***")
-    print(text, **kwargs)
-
-
-colibri.client.print = redacting_print
 
 # ENS Universal Resolver: resolves any name, whether it lives in ENSv2 or in the legacy ENSv1 registry.
 ENS_UNIVERSAL_RESOLVER = "0xeEeEEEeE14D718C2B47D9923Deab1335E144EeEe"

@@ -19,10 +19,8 @@ import sys
 from collections import Counter
 from dataclasses import dataclass
 from typing import Any, Callable
-from urllib.parse import urlsplit
 
 import aiohttp
-import colibri.client
 from aiohttp import web
 from colibri import Colibri, ColibriError
 from colibri.types import ProverMode
@@ -31,23 +29,6 @@ ENDPOINT = os.environ.get("CHAINSTACK_ENDPOINT", "").rstrip("/")
 BEACON = (os.environ.get("CHAINSTACK_BEACON_ENDPOINT") or ENDPOINT).rstrip("/")
 if not ENDPOINT.startswith("https://"):
     sys.exit("CHAINSTACK_ENDPOINT is missing or isn't an HTTPS URL. Paste your node's HTTPS endpoint into .env and run with: uv run --env-file .env python src/tamper.py")
-
-# Colibri prints the full endpoint URL when a request fails. Redact the auth token
-# (the URL path) and any basic-auth password from everything Colibri prints.
-SECRETS = [s for url in (ENDPOINT, BEACON) for s in (urlsplit(url).path.strip("/"), urlsplit(url).password) if s]
-
-
-def redact(text: str) -> str:
-    for secret in SECRETS:
-        text = text.replace(secret, "***")
-    return text
-
-
-def redacting_print(*args, **kwargs):
-    print(redact(" ".join(str(arg) for arg in args)), **kwargs)
-
-
-colibri.client.print = redacting_print
 
 WALLET = "0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045"  # vitalik.eth
 WETH = "0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2"
@@ -207,7 +188,7 @@ class TamperingProxy:
         try:
             async with self.session.request(request.method, url, params=request.query, data=body or None, headers=headers) as upstream:
                 data, status, ctype = await upstream.read(), upstream.status, upstream.content_type
-        except aiohttp.ClientError:
+        except (aiohttp.ClientError, asyncio.TimeoutError):
             return web.Response(status=502, text="request to the node failed")  # no URL: it holds the token
 
         if is_beacon:
@@ -234,15 +215,18 @@ class TamperingProxy:
 
 async def plain_call(session: aiohttp.ClientSession, url: str, method: str, params: list) -> Any:
     """What an app without verification does: send the request and believe the response."""
-    async with session.post(url, json={"jsonrpc": "2.0", "id": 1, "method": method, "params": params}) as response:
-        if response.status != 200:
-            # No URL in the message: it holds the token.
-            raise SystemExit(f"{method}: the node responded with HTTP {response.status}")
-        reply = await response.json(content_type=None)
-        if not isinstance(reply, dict) or "result" not in reply:
-            error = reply.get("error") if isinstance(reply, dict) else reply
-            raise SystemExit(f"{method}: the node returned an error: {redact(str(error))}")
-        return reply["result"]
+    # No URL in any message below: it holds the token. aiohttp puts it in its timeout errors.
+    try:
+        async with session.post(url, json={"jsonrpc": "2.0", "id": 1, "method": method, "params": params}) as response:
+            if response.status != 200:
+                raise SystemExit(f"{method}: the node responded with HTTP {response.status}")
+            reply = await response.json(content_type=None)
+    except (aiohttp.ClientError, asyncio.TimeoutError) as error:
+        raise SystemExit(f"{method}: the request to the node failed ({type(error).__name__})") from None
+    if not isinstance(reply, dict) or "result" not in reply:
+        error = reply.get("error") if isinstance(reply, dict) else reply
+        raise SystemExit(f"{method}: the node returned an error: {error}")
+    return reply["result"]
 
 
 def describe(result: Any) -> str:
@@ -317,7 +301,7 @@ async def main() -> None:
             except asyncio.TimeoutError:
                 verified, verdict = "no response from the node in 120 seconds", "node error"
             except ColibriError as error:
-                message = (redact(str(error)).splitlines() or ["(no message)"])[0]
+                message = (str(error).splitlines() or ["(no message)"])[0]
                 if "All servers failed" in message:
                     # The node itself didn't respond (an outage or a timeout), so there's no proof to judge.
                     verified, verdict = f"no response from the node: {message}", "node error"
