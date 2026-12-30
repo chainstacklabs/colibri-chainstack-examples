@@ -1,6 +1,6 @@
 # Colibri with a Chainstack node: notes for coding agents
 
-Use this file when you add Colibri verification to an app, or change this repo. Facts here were tested with `colibri-stateless` 3.2.5 (Python) against an Ethereum Mainnet Chainstack Global Node on Dec 24, 2026 (earlier with 3.2.1 and 3.2.4, from Nov 30), or read from the package source. Times are from a client where one plain request to the node, on a new connection, took about 130 ms. Colibri opens a new `aiohttp` session for each request, and each sequential request adds about that much. Items marked *(untested)* weren't run. The scripts in `src/` are working references; read the one closest to the task before writing code.
+Use this file when you add Colibri verification to an app, or change this repo. Facts here were tested with `colibri-stateless` 3.2.5 (Python) against an Ethereum Mainnet Chainstack Global Node on Dec 24 and 30, 2026 (earlier with 3.2.1 and 3.2.4, from Nov 30), or read from the package source. Times are from a client where one plain request to the node, on a new connection, took about 130 ms. Colibri opens a new `aiohttp` session for each request, and each sequential request adds about that much. Items marked *(untested)* weren't run. The scripts in `src/` are working references; read the one closest to the task before writing code.
 
 | Task | Reference |
 |---|---|
@@ -38,8 +38,9 @@ Colibri(
 - Run independent calls with `asyncio.gather`: in `LOCAL` mode, 6 balances take 0.5 s together and 3 s one by one (30 requests either way).
 - Sync state defaults to `colibri_states` in the system temp folder, or `C4_STATES_DIR`. `MemoryStorage()` keeps nothing between runs.
 - The first call on an empty sync state took 0.5–0.7 s in both modes, and up to 3 s in `HYBRID` and 15 s in `LOCAL` in earlier runs.
+- In `LOCAL`, that first call can fail with `All servers failed for request: eth/v1/beacon/light_client/bootstrap/0x…`. Some beacon nodes, Lighthouse for example, return 404 for a checkpoint whose epoch started with an empty slot (15 of the 600 epochs up to Dec 30, 2026). Retrying at once doesn't help: wait for the next checkpoint, about 10 minutes, or keep a saved sync state, which skips this request. `MemoryStorage()` makes the request on every start.
 - The scripts read a few blocks behind the head so that several calls see the same block; `latest` works too.
-- From 3.2.5, Colibri fetches the fork schedule (`/eth/v1/config/fork_schedule`) on the first call and again when its saved copy is 24 hours old: one more Beacon Chain request. In `HYBRID` that request goes to the provers, which answer HTTP 405. Colibri then uses its built-in schedule and retries on the next call after 60 seconds, so a long-running client logs one warning per prover, plus a `fork_schedule_cache` warning, up to once a minute. Verified calls still work. The built-in schedule in 3.2.5 has no Ethereum Mainnet date for the next fork (Gloas), so a `HYBRID` client can't learn it: check for a newer Colibri release before that fork.
+- From 3.2.5, Colibri fetches the fork schedule (`/eth/v1/config/fork_schedule`) on the first call and again when its saved copy is 24 hours old: one more Beacon Chain request. In `HYBRID` that request goes to the provers, which answer HTTP 405. Colibri then uses its built-in schedule and retries on the next call after 60 seconds, so a long-running client logs one warning per prover, plus a `fork_schedule_cache` warning, up to once a minute. Verified calls still work. The built-in schedule in 3.2.5 has no Ethereum Mainnet date for the next fork: Gloas, the consensus part of Glamsterdam, at epoch 505,600 (Jan 26, 2027, 14:40:23 UTC). A `HYBRID` client can't learn it, so move to a Colibri release that has it before that date. With a schedule that doesn't match the chain, Colibri rejects honest blocks, for example with `invalid gindex for cl proof!` (tested with an edited schedule). A `LOCAL` client reads the date from the node's Beacon Chain endpoint, so check that the endpoint lists epoch 505600. After the fork, `LOCAL` also fetches blocks with `debug_getRawBlock` from the execution endpoint (seen on Sepolia, which already runs Gloas).
 - Colibri resolves the `finalized` tag from the Beacon Chain endpoint (`/eth/v1/beacon/light_client/finality_update`) and then asks the execution endpoint for that block by number.
 
 ## Modes
@@ -78,7 +79,8 @@ Account state (`eth_getBalance`, `eth_call`, storage) is limited by the node's `
 ## Known bugs and workarounds (3.2.5)
 
 - `eth_call` on `"latest"` fails with `cannot verify freshness of latest block without block context` until the client has synced through another call. Call `eth_blockNumber` first.
-- `colibri_simulateTransaction` adds an EIP-7708 ETH-transfer log from `0xff…fe` that Ethereum Mainnet doesn't emit yet; ignore it when comparing with real receipts. Its gas used matches the node's trace. Its logs are decoded only for contracts Colibri knows; for others, use `log["raw"]`.
+- In `HYBRID`, a first call for a block from an earlier sync committee period fails on an empty sync state, with `the last sync state is higher than the required period, but we cannot sync backwards` or `Invalid selector for union`. Call `eth_blockNumber` first here too; after that, blocks, receipts and logs up to 3,000,000 blocks back verified.
+- `colibri_simulateTransaction` adds an EIP-7708 ETH-transfer log from `0xff…fe` that Ethereum Mainnet emits only from Glamsterdam (Jan 26, 2027); until then, ignore it when comparing with real receipts. Its gas used matches the node's trace. Its logs are decoded only for contracts Colibri knows; for others, use `log["raw"]`.
 
 ## Proofs
 

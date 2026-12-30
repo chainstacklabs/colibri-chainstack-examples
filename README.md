@@ -36,7 +36,10 @@ cp .env.example .env   # paste your node's endpoints
 uv run --env-file .env python src/verify.py
 ```
 
-The first run syncs from a checkpoint (0.5–15 seconds in our runs); later runs reuse the saved sync state. If a run fails with a sync error, delete the `colibri_states` folder in your system temp directory, or set `C4_STATES_DIR` to an empty folder, and run again.
+The first run syncs from a checkpoint (0.5–15 seconds in our runs); later runs reuse the saved sync state. If a run fails:
+
+- `All servers failed for request`: a server didn't answer. Run it again. If the message names `light_client/bootstrap`, wait about 10 minutes first: some beacon nodes can't serve the current checkpoint when its epoch started with an empty slot (about 1 epoch in 40), and the next checkpoint fixes it.
+- A sync error: delete the `colibri_states` folder in your system temp directory, or set `C4_STATES_DIR` to an empty folder, and run again.
 
 | Script | What it shows | Requests to your node |
 |---|---|---|
@@ -82,6 +85,7 @@ Block headers are signed by a sync committee of 512 validators that rotates abou
 ## Before production
 
 - **Use Colibri 3.2.5 or later.** When a request fails, earlier versions of its Python client print the full endpoint URL, auth token included ([issue #433](https://github.com/corpus-core/colibri-stateless/issues/433)). Version 3.2.5 leaves the token out. Keep endpoint URLs out of your own logs too, and if a token reaches one, [rotate your node credentials](https://docs.chainstack.com/docs/manage-your-node?utm_source=github&utm_medium=referral&utm_campaign=colibri-chainstack-examples#rotate-node-credentials).
+- **Check for a new Colibri release before Jan 26, 2027.** Ethereum's [Glamsterdam upgrade](https://blog.ethereum.org/2026/12/29/cl-upgrade-jan727) reaches Ethereum Mainnet that day, and Colibri 3.2.5 has no date for it built in. `LOCAL` reads the date from your node. In `HYBRID`, Corpus Core's prover doesn't serve it, so expect verified reads to fail from the upgrade on. They fail with an error, not with a wrong answer.
 - **A failed check means "not verified".** Colibri raises the same error for a rejected proof and for a server that didn't answer. Never fall back to the unverified answer.
 - **Verified isn't final.** A verified block can still be reorged out. Credit deposits at `finalized` or a fixed depth behind the head.
 - **Never use `PROXY` mode with a Chainstack node.** It sends your endpoint, token included, to Corpus Core's prover.
